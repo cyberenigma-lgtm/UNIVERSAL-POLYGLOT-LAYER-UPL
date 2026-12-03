@@ -4,9 +4,9 @@ Extensión de soporte de lenguaje para **Universal Polyglot Layer (UPL)**. Compa
 
 ## Características
 
-- 🎨 **Coloreado de Sintaxis Completo (v2.3.0 - Sovereign Systems & Upstream Verification Edition):**
+- 🎨 **Coloreado de Sintaxis Completo (v2.4.0 - Sovereign Systems & Upstream Verification Edition):**
   - Soporte de sintaxis bilingüe (palabras clave en Inglés y Español: `fn`/`funcion`, `let`/`sea`, `import`/`importar`, `while`/`mientras`, `enum`/`enumeracion`, `match`/`segun`, `defer`/`diferir`/`posponer`).
-  - **Palabras clave de ingeniería de sistemas v2.3.0:** `own`/`propio`, `move`/`mover`, `lock_rank`/`rango_bloqueo`, `shared`/`compartido`, `readonly`/`solo_lectura`.
+  - **Palabras clave de ingeniería de sistemas v2.4.0:** `own`/`propio`, `move`/`mover`, `lock_rank`/`rango_bloqueo`, `shared`/`compartido`, `readonly`/`solo_lectura`.
   - Resaltado de decoradores de sistemas: `@snapshot`, `@baremetal`, `@pure`, `@hosted`, `@inline`, `@aligned`.
   - Tipos nativos de silicio: `i8`, `u8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `usize`, `f32`, `f64`, `bool`, `str`, `comp3`.
   - Bloques de ensamblador y C inline: `asm { ... }` / `embed "c" { ... }`.
@@ -14,7 +14,7 @@ Extensión de soporte de lenguaje para **Universal Polyglot Layer (UPL)**. Compa
   - `main` -> Genera la función principal de entrada.
   - `fn` -> Genera una función tipada.
   - `struct` -> Genera una estructura con tipado estático.
-  - `own` -> Propiedad lineal con liberación determinista defer (v2.3.0).
+  - `own` -> Propiedad lineal con liberación determinista defer (v2.4.0).
   - `ring` -> Búfer circular acotado $O(1)$ (`std/ring`).
   - `slab` -> Asignador de superbloques alineados de 4 KB (`std/slab`).
   - `lock_rank` -> Mutex jerárquico anti-deadlock ABBA (`std/sync`).
@@ -31,15 +31,15 @@ Extensión de soporte de lenguaje para **Universal Polyglot Layer (UPL)**. Compa
 ### Opción 1: Instalación directa desde archivo VSIX
 Desde el menú de Extensiones (`...` -> **Install from VSIX...**), selecciona:
 ```
-extensions/upl-vscode/upl-lang-2.3.0.vsix
+extensions/upl-vscode/upl-lang-2.4.0.vsix
 ```
 O ejecuta en tu terminal:
 ```bash
-antigravity-ide --install-extension extensions/upl-vscode/upl-lang-2.3.0.vsix
+antigravity-ide --install-extension extensions/upl-vscode/upl-lang-2.4.0.vsix
 # En versiones previas de Antigravity CLI:
-antigravity --install-extension extensions/upl-vscode/upl-lang-2.3.0.vsix
+antigravity --install-extension extensions/upl-vscode/upl-lang-2.4.0.vsix
 # O en Visual Studio Code:
-code --install-extension extensions/upl-vscode/upl-lang-2.3.0.vsix
+code --install-extension extensions/upl-vscode/upl-lang-2.4.0.vsix
 ```
 
 ### Opción 2: Script de 1 clic (Windows)
