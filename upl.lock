@@ -1,0 +1,30 @@
+# ====================================================================
+#   UPL SOVEREIGN LOCKFILE - MANIFIESTO CRIPTOGRAFICO DE SILICIO
+#   Generado automaticamente por UPL PM (v2.4.0)
+#   Garantiza determinismo e integridad SHA-256 en tiempo de ejecucion
+# ====================================================================
+
+[metadata]
+upl_pm_version = "2.4.0"
+
+[modules]
+std/fs = modules/std/fs.upl | 552bfffe88b8f946351decdfa497d47fee02bf69f43d4391e753c61cd73bbaa2 | 5305
+std/dict = modules/std/dict.upl | 26e4fabb5a7056678d8f1ad87474bff0fc8fab75d0dea0307edfd6cfd59cab66 | 4465
+std/memory = modules/std/memory.upl | 8098c9a6b76733750c8e5219cdcacea4c8f7db7ea045322a6922c0376b7b8c90 | 2038
+std/math = modules/std/math.upl | 9ce85f563369bb8fff7524807e2b9281f8dd0a06528566f532b8bd24df29fe00 | 1224
+std/io = modules/std/io.upl | 686090068bd3e3b2e2aea3b9242587b5c9fe9cbe26200996ca99966735619d58 | 862
+std/net = modules/std/net.upl | d435735d380669b8d5ee37c46efb09b1c67c737ac82c65afe7763072c3ad7da1 | 4318
+std/threads = modules/std/threads.upl | 740f071f753c6da638c57587779495962419b6d35b1735fa570411dfc83b3d8a | 2802
+std/channel = modules/std/channel.upl | 96c45dfb6bfa1f17a22fb18cafa3b58390916c34792f5543a252516e2d5baa1b | 3450
+std/crypto = modules/std/crypto.upl | 5686154f17bf2115a4e6b8dee1ac9cbaf53eea1ebb9a143edc8cb9a73ac73bdd | 6651
+std/result = modules/std/result.upl | 85d489efce085933532dea9ff53356ef80c100df2c329726d6c430fc75d88529 | 1138
+std/option = modules/std/option.upl | b6a74d32521b2438ab7e19996716af5adced9690aafee9bb145154dee9b1a175 | 1029
+std/tensor = modules/std/tensor.upl | 5e03f05232343dd604e6a44fafcc2c210e9851ec6c332c25351993bf4570b5e8 | 3711
+std/ring = modules/std/ring.upl | c9c6bcd35fae4a7ae0503c04f3a40cce89ece10135dbb10fcf3b19101ea3e636 | 3227
+std/slab = modules/std/slab.upl | 25325479e040911dbc29a8853747dc22ea17f073193e66ebe6f1cca83ea77861 | 3499
+std/sync = modules/std/sync.upl | 21c802b6ca2663da294f967e5daebfe1361543eb53340f6f963a644e420a1a11 | 3440
+std/json = modules/std/json.upl | 1284ef9645afd8c4582e5507ac97f10f42f38f21534337a0dfda714d64c3433b | 2299
+std/time = modules/std/time.upl | 78e702244d391e81fbb8ff877323d255873772379130463d1d2e45e8db2b31af | 541
+net/gh_bot_radar = modules/net/gh_bot_radar.upl | 9ebd605056e6fef931523eb5ba7860e556972bbb94a79e82eacff3b6d191e0f0 | 44087
+compute = modules/compute/vector_ops.upl | 3b0719205924286edb3580be517dc040736eabb2e89cec84455e94a883094090 | 1189
+emulator = modules/emulator/cpu_runner.upl | 665faa410ffd62492116888658b1968b58918e37c6aaf0de762acb40a393ffc5 | 1670

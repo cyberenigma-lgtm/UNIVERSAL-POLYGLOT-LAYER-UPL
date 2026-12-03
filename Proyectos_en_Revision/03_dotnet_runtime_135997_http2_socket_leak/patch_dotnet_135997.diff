@@ -1,0 +1,22 @@
+--- a/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/ConnectionPool/HttpConnectionPool.Http2.cs
++++ b/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/ConnectionPool/HttpConnectionPool.Http2.cs
+@@ -367,6 +367,11 @@ internal sealed partial class HttpConnectionPool : IDisposable
+ 
+         private void AddHttp2Connection(Http2Connection connection)
+         {
++            if (_poolManager.AvoidStoringConnections)
++            {
++                return;
++            }
++
+             lock (SyncObj)
+             {
+                 if (_disposed)
+--- a/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/HttpConnectionPoolManager.cs
++++ b/src/libraries/System.Net.Http/src/System/Net/Http/SocketsHttpHandler/HttpConnectionPoolManager.cs
+@@ -340,7 +340,7 @@ internal sealed class HttpConnectionPoolManager : IDisposable
+-                if (_cleaningTimer != null)
++                _pools.TryAdd(key, pool);
+             }
+ 
+             return pool;

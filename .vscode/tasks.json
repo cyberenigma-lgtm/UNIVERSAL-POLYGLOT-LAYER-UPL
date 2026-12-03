@@ -1,0 +1,146 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "UPL: Compilar Binario Nativo (Default)",
+            "type": "shell",
+            "command": "${workspaceFolder}/bin/uplc.exe",
+            "args": [
+                "build",
+                "${file}",
+                "-o",
+                "${fileDirname}/${fileBasenameNoExtension}.exe"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "UPL: Ejecutar Programa Activo",
+            "type": "shell",
+            "command": "${workspaceFolder}/bin/uplc.exe",
+            "args": [
+                "run",
+                "${file}"
+            ],
+            "group": "test",
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "UPL: Transpilar a C99",
+            "type": "shell",
+            "command": "${workspaceFolder}/bin/uplc.exe",
+            "args": [
+                "build",
+                "${file}",
+                "-t",
+                "c",
+                "-o",
+                "${fileDirname}/${fileBasenameNoExtension}.c"
+            ],
+            "presentation": {
+                "reveal": "always"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "UPL: Transpilar a Ensamblador NASM x86_64",
+            "type": "shell",
+            "command": "${workspaceFolder}/bin/uplc.exe",
+            "args": [
+                "build",
+                "${file}",
+                "-t",
+                "asm",
+                "-o",
+                "${fileDirname}/${fileBasenameNoExtension}.asm"
+            ],
+            "presentation": {
+                "reveal": "always"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "UPL: Empaquetar para Debian/Ubuntu (.deb)",
+            "type": "shell",
+            "command": "${workspaceFolder}/bin/uplc.exe",
+            "args": [
+                "build",
+                "${file}",
+                "-t",
+                "deb"
+            ],
+            "presentation": {
+                "reveal": "always"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "UPL: Empaquetar para RedHat/Fedora (.rpm)",
+            "type": "shell",
+            "command": "${workspaceFolder}/bin/uplc.exe",
+            "args": [
+                "build",
+                "${file}",
+                "-t",
+                "rpm"
+            ],
+            "presentation": {
+                "reveal": "always"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "UPL: Empaquetar para macOS (.app)",
+            "type": "shell",
+            "command": "${workspaceFolder}/bin/uplc.exe",
+            "args": [
+                "build",
+                "${file}",
+                "-t",
+                "app"
+            ],
+            "presentation": {
+                "reveal": "always"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "UPL: Empaquetar para Android (.apk)",
+            "type": "shell",
+            "command": "${workspaceFolder}/bin/uplc.exe",
+            "args": [
+                "build",
+                "${file}",
+                "-t",
+                "apk"
+            ],
+            "presentation": {
+                "reveal": "always"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "UPL: Listar Modulos del Sistema Disponibles",
+            "type": "shell",
+            "command": "${workspaceFolder}/bin/uplc.exe",
+            "args": [
+                "list"
+            ],
+            "presentation": {
+                "reveal": "always"
+            },
+            "problemMatcher": []
+        }
+    ]
+}

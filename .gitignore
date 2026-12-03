@@ -1,0 +1,15 @@
+bin/
+build/
+dist/
+*.exe
+*.dll
+*.so
+*.dylib
+*.o
+*.obj
+*.a
+*.lib
+*.zip
+*.vsix
+*.upl.c
+*.log

@@ -1,0 +1,254 @@
+diff --git a/src/mono/mono/utils/mono-mmap-wasm.c b/src/mono/mono/utils/mono-mmap-wasm.c
+index b2ca24c..1cdd669 100644
+--- a/src/mono/mono/utils/mono-mmap-wasm.c
++++ b/src/mono/mono/utils/mono-mmap-wasm.c
+@@ -15,6 +15,7 @@
+ #include <string.h>
+ #include <unistd.h>
+ #include <stdlib.h>
++#include <stdint.h>
+ #include <errno.h>
+ 
+ #include "mono-mmap.h"
+@@ -80,6 +81,213 @@ mono_setmmapjit (int flag)
+ }
+ 
+ 
++#define WASM_PAGE_SIZE 16384
++#define WASM_SLAB_PAGES 32
++#define WASM_SLAB_SIZE ((size_t)WASM_PAGE_SIZE * WASM_SLAB_PAGES)
++#define WASM_SLAB_DETACHED (1ULL << 32)
++#define WASM_SLAB_BUSY (1ULL << 33)
++
++typedef struct WasmPageSlab {
++	uintptr_t base;
++	uint64_t state;
++	uint32_t dirty_mask;
++	struct WasmPageSlab *next;
++} WasmPageSlab;
++
++static WasmPageSlab *wasm_slab_head;
++
++#ifdef DISABLE_THREADS
++#define WASM_SLAB_LOAD(p) (*(p))
++#define WASM_SLAB_STORE(p, v) (*(p) = (v))
++#define WASM_SLAB_OR32(p, v) (*(p) |= (v))
++#define WASM_SLAB_CAS(p, exp, des) (*(p) == *(exp) ? (*(p) = (des), 1) : (*(exp) = *(p), 0))
++static inline uint32_t
++wasm_slab_fetch_and32 (uint32_t *p, uint32_t v)
++{
++	uint32_t old = *p;
++	*p &= v;
++	return old;
++}
++#else
++#define WASM_SLAB_LOAD(p) __atomic_load_n ((p), __ATOMIC_ACQUIRE)
++#define WASM_SLAB_STORE(p, v) __atomic_store_n ((p), (v), __ATOMIC_RELEASE)
++#define WASM_SLAB_OR32(p, v) __atomic_fetch_or ((p), (v), __ATOMIC_RELEASE)
++#define WASM_SLAB_CAS(p, exp, des) __atomic_compare_exchange_n ((p), (exp), (des), 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)
++static inline uint32_t
++wasm_slab_fetch_and32 (uint32_t *p, uint32_t v)
++{
++	return __atomic_fetch_and ((p), (v), __ATOMIC_ACQ_REL);
++}
++#endif
++
++static inline uint64_t
++wasm_page_mask (uint32_t bit, uint32_t count)
++{
++	return (count == 32) ? 0xFFFFFFFFULL : (((1ULL << count) - 1ULL) << bit);
++}
++
++static int
++wasm_find_free_run (uint32_t used, uint32_t count)
++{
++	if (count == 1) {
++		if (used == 0xFFFFFFFFu)
++			return -1;
++#if defined(__GNUC__) || defined(__clang__)
++		return __builtin_ctz (~used);
++#else
++		for (uint32_t b = 0; b < 32; b++) {
++			if ((~used) & (1u << b))
++				return (int)b;
++		}
++		return -1;
++#endif
++	}
++	if (count == 32)
++		return (used == 0) ? 0 : -1;
++	for (uint32_t b = 0; b <= 32 - count; b++) {
++		uint32_t m = ((1u << count) - 1u) << b;
++		if ((used & m) == 0)
++			return (int)b;
++	}
++	return -1;
++}
++
++/*
++ * Carves 16 KB pages from 512 KB (32-page) slabs to amortize Emscripten dlmalloc's
++ * per-allocation alignment slack from 2.00x down to 1.03x, while supporting arbitrary
++ * single-page and partial sub-run frees without modifying SGen.
++ */
++static void*
++wasm_slab_alloc (size_t size, int flags)
++{
++	uint32_t count = (uint32_t)(size / WASM_PAGE_SIZE);
++
++	for (WasmPageSlab *slab = WASM_SLAB_LOAD (&wasm_slab_head); slab; slab = WASM_SLAB_LOAD (&slab->next)) {
++		uint64_t s = WASM_SLAB_LOAD (&slab->state);
++		while ((s & (WASM_SLAB_DETACHED | WASM_SLAB_BUSY)) == 0) {
++			int bit = wasm_find_free_run ((uint32_t)s, count);
++			if (bit < 0)
++				break;
++			uint64_t claim = wasm_page_mask ((uint32_t)bit, count);
++			if (WASM_SLAB_CAS (&slab->state, &s, s | claim)) {
++				void *res = (void *)(WASM_SLAB_LOAD (&slab->base) + (size_t)bit * WASM_PAGE_SIZE);
++				if ((flags & MONO_MMAP_NOZERO) == 0) {
++					uint32_t prev_dirty = wasm_slab_fetch_and32 (&slab->dirty_mask, ~(uint32_t)claim);
++					if (prev_dirty & (uint32_t)claim)
++						memset (res, 0, size);
++				}
++				return res;
++			}
++		}
++	}
++
++#ifdef DISABLE_THREADS
++	void *old_sbrk = sbrk (0);
++#endif
++	void *raw = NULL;
++	if (posix_memalign (&raw, WASM_PAGE_SIZE, WASM_SLAB_SIZE) != 0)
++		return NULL;
++
++	uint64_t claim = wasm_page_mask (0, count);
++#ifdef DISABLE_THREADS
++	uint32_t init_dirty = (old_sbrk > raw) ? 0xFFFFFFFFu : 0u;
++#else
++	uint32_t init_dirty = 0xFFFFFFFFu;
++#endif
++	if ((flags & MONO_MMAP_NOZERO) == 0 && (init_dirty & (uint32_t)claim) != 0) {
++		memset (raw, 0, size);
++		init_dirty &= ~(uint32_t)claim;
++	}
++
++	for (WasmPageSlab *slab = WASM_SLAB_LOAD (&wasm_slab_head); slab; slab = WASM_SLAB_LOAD (&slab->next)) {
++		uint64_t exp = WASM_SLAB_DETACHED;
++		if (WASM_SLAB_LOAD (&slab->state) == WASM_SLAB_DETACHED &&
++		    WASM_SLAB_CAS (&slab->state, &exp, WASM_SLAB_DETACHED | WASM_SLAB_BUSY)) {
++			WASM_SLAB_STORE (&slab->dirty_mask, init_dirty);
++			WASM_SLAB_STORE (&slab->base, (uintptr_t)raw);
++			WASM_SLAB_STORE (&slab->state, claim);
++			return raw;
++		}
++	}
++
++	WasmPageSlab *node = (WasmPageSlab *)malloc (sizeof (WasmPageSlab));
++	if (!node) {
++		free (raw);
++		return NULL;
++	}
++	node->base = (uintptr_t)raw;
++	node->dirty_mask = init_dirty;
++	node->state = claim;
++
++	WasmPageSlab *head = WASM_SLAB_LOAD (&wasm_slab_head);
++	do {
++		node->next = head;
++	} while (!WASM_SLAB_CAS (&wasm_slab_head, &head, node));
++
++	return raw;
++}
++
++static gboolean
++wasm_slab_free (void *addr, size_t length)
++{
++	if (!addr || length == 0 ||
++	    ((uintptr_t)addr & (WASM_PAGE_SIZE - 1)) != 0 ||
++	    (length & (WASM_PAGE_SIZE - 1)) != 0)
++		return FALSE;
++
++	uintptr_t cur = (uintptr_t)addr;
++	uint32_t remaining = (uint32_t)(length / WASM_PAGE_SIZE);
++
++	while (remaining > 0) {
++		WasmPageSlab *found = NULL;
++		uintptr_t b = 0;
++		for (WasmPageSlab *slab = WASM_SLAB_LOAD (&wasm_slab_head); slab; slab = WASM_SLAB_LOAD (&slab->next)) {
++			b = WASM_SLAB_LOAD (&slab->base);
++			if (b != 0 && cur >= b && (cur - b) < WASM_SLAB_SIZE) {
++				found = slab;
++				break;
++			}
++		}
++		if (!found) {
++			g_assert (cur == (uintptr_t)addr);
++			return FALSE;
++		}
++
++		uint32_t bit = (uint32_t)((cur - b) / WASM_PAGE_SIZE);
++		uint32_t k = WASM_SLAB_PAGES - bit;
++		if (k > remaining)
++			k = remaining;
++		uint64_t rel = wasm_page_mask (bit, k);
++
++		WASM_SLAB_OR32 (&found->dirty_mask, (uint32_t)rel);
++
++		uint64_t s = WASM_SLAB_LOAD (&found->state);
++		for (;;) {
++			g_assert ((s & rel) == rel && (s & (WASM_SLAB_DETACHED | WASM_SLAB_BUSY)) == 0);
++			uint64_t next_s = s & ~rel;
++			if ((uint32_t)next_s == 0)
++				next_s = WASM_SLAB_DETACHED | WASM_SLAB_BUSY;
++			if (WASM_SLAB_CAS (&found->state, &s, next_s)) {
++				if (next_s == (WASM_SLAB_DETACHED | WASM_SLAB_BUSY)) {
++#ifdef DISABLE_THREADS
++					found->base = 0;
++#else
++					__atomic_store_n (&found->base, (uintptr_t)0, __ATOMIC_SEQ_CST);
++#endif
++					g_free ((void *)b);
++					WASM_SLAB_STORE (&found->state, WASM_SLAB_DETACHED);
++				}
++				break;
++			}
++		}
++
++		cur += (size_t)k * WASM_PAGE_SIZE;
++		remaining -= k;
++	}
++
++	return TRUE;
++}
++
+ void*
+ mono_valloc (void *addr, size_t length, int flags, MonoMemAccountType type)
+ {
+@@ -90,6 +298,15 @@ mono_valloc (void *addr, size_t length, int flags, MonoMemAccountType type)
+ void*
+ mono_valloc_aligned (size_t size, size_t alignment, int flags, MonoMemAccountType type)
+ {
++	if (alignment == WASM_PAGE_SIZE && size >= WASM_PAGE_SIZE &&
++	    size <= WASM_SLAB_SIZE && (size & (WASM_PAGE_SIZE - 1)) == 0) {
++		void *slab_res = wasm_slab_alloc (size, flags);
++		if (slab_res) {
++			mono_account_mem (type, (ssize_t)size);
++			return slab_res;
++		}
++	}
++
+ #ifdef DISABLE_THREADS
+ 	void *old_sbrk = NULL;
+ 	if ((flags & MONO_MMAP_NOZERO) == 0) {
+@@ -120,9 +337,8 @@ mono_valloc_aligned (size_t size, size_t alignment, int flags, MonoMemAccountTyp
+ int
+ mono_vfree (void *addr, size_t length, MonoMemAccountType type)
+ {
+-	// NOTE: this doesn't implement partial freeing like munmap does
+-	// we set MS_BLOCK_ALLOC_NUM to 1 to avoid partial freeing
+-	g_free (addr);
++	if (!wasm_slab_free (addr, length))
++		g_free (addr);
+ 
+ 	mono_account_mem (type, -(ssize_t)length);
+ 

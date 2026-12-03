@@ -1,0 +1,203 @@
+{
+    "Main Function": {
+        "prefix": "main",
+        "body": [
+            "pub fn main() -> i32 {",
+            "    $0",
+            "    return 0;",
+            "}"
+        ],
+        "description": "Función principal de entrada UPL"
+    },
+    "Module Declaration": {
+        "prefix": "mod",
+        "body": [
+            "module ${1:nombre_modulo};",
+            "",
+            "$0"
+        ],
+        "description": "Declaración de módulo UPL"
+    },
+    "Import Module": {
+        "prefix": "imp",
+        "body": [
+            "import ${1:urep_guard};$0"
+        ],
+        "description": "Importar módulo del sistema"
+    },
+    "Public Function": {
+        "prefix": "fn",
+        "body": [
+            "pub fn ${1:nombre}(${2:params}) -> ${3:i32} {",
+            "    $0",
+            "}"
+        ],
+        "description": "Declarar función pública"
+    },
+    "Struct Declaration": {
+        "prefix": "struct",
+        "body": [
+            "@snapshot",
+            "struct ${1:NombreEstructura} {",
+            "    ${2:campo}: ${3:u32}",
+            "}$0"
+        ],
+        "description": "Estructura con protección de memoria @snapshot"
+    },
+    "Inline Assembly": {
+        "prefix": "asm",
+        "body": [
+            "asm {",
+            "    ${1:nop}",
+            "}$0"
+        ],
+        "description": "Bloque de ensamblador x86_64 directo"
+    },
+    "Network Socket": {
+        "prefix": "net_tcp",
+        "body": [
+            "sea sock: i64 = net_socket_tcp();",
+            "si sock >= 0 {",
+            "    net_conectar(sock, \"${1:127.0.0.1}\", ${2:8080});",
+            "    $0",
+            "    net_cerrar(sock);",
+            "}"
+        ],
+        "description": "Cliente de red TCP soberano"
+    },
+    "Mutex Lock": {
+        "prefix": "mutex",
+        "body": [
+            "sea mtx: *void = mutex_crear();",
+            "si mutex_bloquear(mtx) {",
+            "    $0",
+            "    mutex_desbloquear(mtx);",
+            "}",
+            "mutex_destruir(mtx);"
+        ],
+        "description": "Bloqueo y sincronización de hilos con Mutex"
+    },
+    "COMP-3 Financial": {
+        "prefix": "comp3",
+        "body": [
+            "let mut balance: [u8; 8];",
+            "upl_comp3_from_str(balance, 8, \"${1:1000.00}\", 10, 2);$0"
+        ],
+        "description": "Número decimal financiero exacto BCD COMP-3"
+    },
+    "Defer Statement": {
+        "prefix": "defer",
+        "body": [
+            "defer {",
+            "    $0",
+            "}"
+        ],
+        "description": "Ejecución diferida LIFO al salir del ámbito"
+    },
+    "Diferir Sentencia": {
+        "prefix": "diferir",
+        "body": [
+            "diferir {",
+            "    $0",
+            "}"
+        ],
+        "description": "Ejecución diferida LIFO al salir del ámbito en español"
+    },
+    "Enum Declaration": {
+        "prefix": "enum",
+        "body": [
+            "enum ${1:NombreEnum} {",
+            "    ${2:Variante1} = 0,",
+            "    ${3:Variante2} = 1",
+            "}$0"
+        ],
+        "description": "Declaración de enumeración bilingüe UPL+"
+    },
+    "Match Pattern": {
+        "prefix": "match",
+        "body": [
+            "match ${1:expresion} {",
+            "    ${2:0} => {",
+            "        $0",
+            "    }",
+            "    default => {",
+            "    }",
+            "}"
+        ],
+        "description": "Coincidencia de patrones O(1) en UPL+"
+    },
+    "Segun Patron": {
+        "prefix": "segun",
+        "body": [
+            "segun ${1:expresion} {",
+            "    ${2:0} => {",
+            "        $0",
+            "    }",
+            "    defecto => {",
+            "    }",
+            "}"
+        ],
+        "description": "Coincidencia de patrones O(1) en español (segun)"
+    },
+    "Linear Ownership Defer": {
+        "prefix": "own",
+        "body": [
+            "sea own ${1:recurso}: *void = ${2:asignar_recurso()};",
+            "posponer {",
+            "    ${3:liberar_recurso}(${1:recurso});",
+            "}",
+            "$0"
+        ],
+        "description": "Propiedad lineal own con liberación determinista defer (UPL+ v2.3.0)"
+    },
+    "Ring Buffer O1": {
+        "prefix": "ring",
+        "body": [
+            "import std/ring;",
+            "sea mut rb: RingBuffer;",
+            "ring_init(&rb, ${1:1024});",
+            "posponer {",
+            "    ring_destroy(&rb);",
+            "}",
+            "$0"
+        ],
+        "description": "Búfer circular acotado O(1) con auto-desalojo (UPL+ v2.3.0)"
+    },
+    "Slab Allocator 4KB": {
+        "prefix": "slab",
+        "body": [
+            "import std/slab;",
+            "sea mut sb: SlabAllocator;",
+            "slab_init(&sb, ${1:64});",
+            "posponer {",
+            "    slab_destroy(&sb);",
+            "}",
+            "$0"
+        ],
+        "description": "Asignador de superbloques 4KB con free-list O(1) (UPL+ v2.3.0)"
+    },
+    "Ranked Mutex": {
+        "prefix": "lock_rank",
+        "body": [
+            "import std/sync;",
+            "sea mut mtx: RankedMutex;",
+            "sync_ranked_init(&mtx, ${1:10});",
+            "sync_ranked_lock(&mtx);",
+            "posponer {",
+            "    sync_ranked_unlock(&mtx);",
+            "}",
+            "$0"
+        ],
+        "description": "Mutex jerárquico anti-deadlock ABBA lock_rank(N) (UPL+ v2.3.0)"
+    },
+    "Shared Readonly State": {
+        "prefix": "shared",
+        "body": [
+            "pub shared readonly struct ${1:ConfiguracionCompartida} {",
+            "    ${2:campo}: ${3:str}",
+            "}",
+            "$0"
+        ],
+        "description": "Estructura compartida con inmutabilidad profunda garantizada (UPL+ v2.3.0)"
+    }
+}

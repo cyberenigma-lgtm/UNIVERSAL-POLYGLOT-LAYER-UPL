@@ -1,0 +1,38 @@
+// ============================================================================
+// TEST: IMPORTACIÓN MODULAR Y SISTEMA MULTI-MÓDULO UPL
+// ============================================================================
+
+module test_modular;
+
+import cpu_runner;
+import vector_ops;
+
+pub fn main() -> i32 {
+    // 1. Inicializar simulador CPU importado de modules/emulator/cpu_runner.upl
+    let mut cpu: CpuRegisterState;
+    cpu_init(&cpu, 0x007FFFFF);
+    cpu_step(&cpu, 0x01, 0, 100);
+    cpu_step(&cpu, 0x02, 0, 50);
+
+    // 2. Crear vectores 4D importados de modules/compute/vector_ops.upl
+    let mut v1: Vector4D;
+    vec4_init(&v1, 2, 3, 4, 5);
+
+    let mut v2: Vector4D;
+    vec4_init(&v2, 1, 1, 1, 1);
+
+    // 3. Calcular producto escalar usando función del módulo importado
+    let dot: u64 = vec4_dot_product(&v1, &v2);
+
+    printf("====================================================================\n");
+    printf("   TEST DE INTEGRACION MODULAR UPL: CPU RUNNER + VECTOR COMPUTE\n");
+    printf("====================================================================\n");
+    printf("[CPU] RAX = %llu, Ciclos = %llu\n", cpu.rax, cpu.cycles_executed);
+    printf("[VECTOR] Producto Escalar 4D: %llu (Esperado: 14)\n", dot);
+    printf("====================================================================\n");
+
+    if dot == 14 && cpu.rax == 150 {
+        return 0;
+    }
+    return 1;
+}

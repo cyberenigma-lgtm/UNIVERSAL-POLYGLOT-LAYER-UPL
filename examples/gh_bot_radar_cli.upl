@@ -1,0 +1,86 @@
+// ============================================================================
+// UPL+ HERRAMIENTA EJECUTABLE: RADAR ANTI-BOTS + MINI BASE DE VIGILANCIA 5 DIAS
+// Comandos CLI:
+//   bin\gh_bot_radar.exe <usuario>              -> Audita usuario (y vigila 5d si es dudoso)
+//   bin\gh_bot_radar.exe --watch <usuario>      -> Anade posible bot a vigilancia de 5 dias
+//   bin\gh_bot_radar.exe --watchlist            -> Muestra tabla de vigilancia de 5 dias
+//   bin\gh_bot_radar.exe --check                -> Re-comprueba evolucion de los vigilados
+//   bin\gh_bot_radar.exe --followers <usuario>  -> Escanea seguidores de una cuenta
+//   Doble clic sin argumentos                   -> Consola interactiva completa
+// ============================================================================
+
+modulo gh_bot_radar_cli;
+
+importar modules/net/gh_bot_radar.upl;
+
+pub fn main() -> i32 {
+    embed {
+        printf("==========================================================================\n");
+        printf("  UPL+ v2.3.0 | RADAR ANTI-BOTS + VIGILANCIA CONDUCTUAL 5 DIAS (WinHTTP)\n");
+        printf("  Cero Falsos Positivos | Base Forense Local: gh_bot_watchlist.db\n");
+        printf("==========================================================================\n");
+
+        if (argc >= 2) {
+            if (strcmp(argv[1], "--watchlist") == 0 || strcmp(argv[1], "--list") == 0) {
+                bot_radar_watchlist_listar("gh_bot_watchlist.db");
+                return 0;
+            }
+            if (strcmp(argv[1], "--check") == 0) {
+                bot_radar_watchlist_recomprobar_vivo("gh_bot_watchlist.db");
+                return 0;
+            }
+            if (strcmp(argv[1], "--watch") == 0 && argc >= 3) {
+                for (int i = 2; i < argc; ++i) {
+                    bot_radar_auditar_usuario_db(argv[i], "gh_bot_watchlist.db", true);
+                }
+                bot_radar_watchlist_listar("gh_bot_watchlist.db");
+                return 0;
+            }
+            if ((strcmp(argv[1], "--followers") == 0 || strcmp(argv[1], "-f") == 0) && argc >= 3) {
+                int muestra = (argc >= 4) ? atoi(argv[3]) : 10;
+                bot_radar_escanear_seguidores(argv[2], muestra);
+                return 0;
+            }
+
+            for (int i = 1; i < argc; ++i) {
+                bot_radar_auditar_usuario(argv[i]);
+            }
+            return 0;
+        }
+
+        /* Modo interactivo completo al abrir con doble clic */
+        printf("\nComandos rapidos interactivos:\n");
+        printf("  usuario     -> Auditar cuenta (auto-vigila 5d si es dudosa)\n");
+        printf("  +usuario    -> Forzar ingreso en Mini Base de Vigilancia de 5 dias\n");
+        printf("  @usuario    -> Escanear muestra de seguidores de @usuario\n");
+        printf("  !lista      -> Ver tabla de posibles bots en vigilancia (5 dias)\n");
+        printf("  !comprobar  -> Re-evaluar evolucion de todos los perfiles vigilados\n");
+        printf("  ENTER vacio -> Salir\n");
+
+        char entrada[160];
+        for (;;) {
+            printf("\n[GH-BOT-RADAR] > ");
+            fflush(stdout);
+            if (!fgets(entrada, sizeof(entrada), stdin)) break;
+
+            size_t len = strlen(entrada);
+            while (len > 0 && (entrada[len - 1] == '\n' || entrada[len - 1] == '\r' || entrada[len - 1] == ' ')) {
+                entrada[--len] = '\0';
+            }
+            if (len == 0) break;
+
+            if (strcmp(entrada, "!lista") == 0 || strcmp(entrada, "!watchlist") == 0) {
+                bot_radar_watchlist_listar("gh_bot_watchlist.db");
+            } else if (strcmp(entrada, "!comprobar") == 0 || strcmp(entrada, "!check") == 0) {
+                bot_radar_watchlist_recomprobar_vivo("gh_bot_watchlist.db");
+            } else if (entrada[0] == '+' && entrada[1] != '\0') {
+                bot_radar_auditar_usuario_db(entrada + 1, "gh_bot_watchlist.db", true);
+            } else if (entrada[0] == '@' && entrada[1] != '\0') {
+                bot_radar_escanear_seguidores(entrada + 1, 10);
+            } else {
+                bot_radar_auditar_usuario(entrada);
+            }
+        }
+    }
+    return 0;
+}
