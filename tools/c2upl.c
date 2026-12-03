@@ -607,7 +607,8 @@ static void transpile_function_or_statement(C2UplTranspiler *tr) {
             }
 
             if (ctrans_match(tr, CTOK_SEMICOLON)) {
-                ctrans_emit(tr, ";\n\n");
+                /* En UPL+ no se requieren prototipos adelantados; cerramos bloque stub o comentario */
+                ctrans_emit(tr, "{ /* forward declaration */ }\n\n");
                 return;
             }
 

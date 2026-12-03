@@ -1,4 +1,4 @@
-﻿#include "lexer.h"
+#include "lexer.h"
 #include "upl_arena.h"
 #include "upl_ast.h"
 #include "upl_parser.h"
@@ -329,7 +329,7 @@ static int run_audit_subcommand(int argc, char **argv) {
     }
 
     printf("====================================================================\n");
-    printf(" UPLC AUDIT ENGINE: AUDITORIA FORMAL DE SISTEMAS (v2.3.0)\n");
+    printf(" UPLC AUDIT ENGINE: AUDITORIA FORMAL DE SISTEMAS (v2.4.0)\n");
     printf("====================================================================\n");
     printf("[*] Archivo objetivo: %s\n", target_file);
     printf("[*] Evaluacion de Recursos y Memoria:\n");

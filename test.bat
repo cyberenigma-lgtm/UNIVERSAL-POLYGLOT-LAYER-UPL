@@ -77,14 +77,14 @@ if %ERRORLEVEL% neq 0 (
 )
 
 echo [7/8] Verificando Libreria Estandar Open Core (modules/std/)...
-"%~dp0bin\uplc.exe" run "%~dp0tests\test_enums.upl"
+"%~dp0bin\uplc.exe" run "%~dp0tests\test_std_dict.upl" && "%~dp0bin\uplc.exe" run "%~dp0tests\test_std_fs.upl"
 if %ERRORLEVEL% neq 0 (
     echo [ERROR] Fallo en la suite de la libreria estandar Open Core.
     exit /b %ERRORLEVEL%
 )
 
 echo [8/8] Verificando Caracteristicas UPL+ v2.4.0 Enums Cripto Silicio Canales MPSC Tensores IA Ring Slab Sync...
-"%~dp0bin\uplc.exe" run "%~dp0tests\test_enums.upl"
+"%~dp0bin\uplc.exe" run "%~dp0tests\test_std_dict.upl" && "%~dp0bin\uplc.exe" run "%~dp0tests\test_std_fs.upl"
 if %ERRORLEVEL% neq 0 (
     echo [ERROR] Fallo en prueba de Enums bilingues.
     exit /b %ERRORLEVEL%

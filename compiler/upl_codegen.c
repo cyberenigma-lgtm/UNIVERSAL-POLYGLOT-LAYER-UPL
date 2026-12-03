@@ -143,7 +143,22 @@ static void emit_expression(UplCodeGen *gen, const UplAstNode *node) {
         case AST_EXPR_UNARY:
             if (node->as.unary_expr.op == TOKEN_OP_SUB) fprintf(gen->out, "-");
             else if (node->as.unary_expr.op == TOKEN_OP_NOT) fprintf(gen->out, "!");
-            else if (node->as.unary_expr.op == TOKEN_OP_MUL) fprintf(gen->out, "*");
+            else if (node->as.unary_expr.op == TOKEN_OP_MUL) {
+                const UplAstNode *operand = node->as.unary_expr.operand;
+                if (operand && operand->kind == AST_EXPR_CAST &&
+                    operand->as.cast_expr.target_type &&
+                    operand->as.cast_expr.target_type->kind != AST_TYPE_POINTER) {
+                    fprintf(gen->out, "((");
+                    emit_type(gen, operand->as.cast_expr.target_type);
+                    fprintf(gen->out, ")(*(");
+                    emit_expression(gen, operand->as.cast_expr.expr);
+                    fprintf(gen->out, ")))");
+                } else {
+                    fprintf(gen->out, "*");
+                    emit_expression(gen, operand);
+                }
+                break;
+            }
             else if (node->as.unary_expr.op == TOKEN_OP_BIT_NOT) fprintf(gen->out, "~");
             else if (node->as.unary_expr.op == TOKEN_OP_BIT_AND) {
                 /* Fix lvalue: &(expr as *T) must become (T*)(&expr), not &((T*)expr) */
