@@ -1,3 +1,10 @@
+## - 2026-12-03 — Open Core Edition (Apache 2.0)
+### Changed & Consolidated
+- **Open Core Separation:** Extracted proprietary commercial engines (`DVTRGAS-30`, `NeuroCOBOL`, `GXNOX`, `IAGROK`, `NUASM`) to a separate private repository (`UPL-Enterprise-Engines`) and consolidated repository history into a clean baseline. See [docs/OPEN_CORE_MIGRATION.md](docs/OPEN_CORE_MIGRATION.md) for full details.
+- **License Standardization:** Relicense the open-source compiler (`uplc`), transpiler (`c2upl`), static audit engine (`uplc audit`), and standard library (`modules/std/`) under **Apache License 2.0**.
+- **Verification:** Certified 8/8 automated test suites and SHA-256 manifest integrity (`upl_pm verify`) across all 20 Open Core modules.
+
+---
 # Registro de Cambios (Changelog) - Universal Polyglot Layer (UPL+)
 
 Todas las modificaciones notables de UPL+ se documentan en este archivo conforme al estándar [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
