@@ -575,7 +575,7 @@ static void transpile_function_or_statement(C2UplTranspiler *tr) {
             char upl_ret[MAX_TOKEN_LEN];
             map_c_type_to_upl(c_ret_type, upl_ret, sizeof(upl_ret));
 
-            ctrans_emit(tr, "pub %s %s(", kw_fn(tr->lang), fn_name);
+            size_t fn_start_pos = tr->buf_pos; ctrans_emit(tr, "pub %s %s(", kw_fn(tr->lang), fn_name);
 
             bool first = true;
             while (tr->current.type != CTOK_RPAREN && tr->current.type != CTOK_EOF) {
