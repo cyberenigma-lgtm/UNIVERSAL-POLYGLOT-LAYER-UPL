@@ -353,16 +353,12 @@ typedef struct {
 static void ctrans_emit(C2UplTranspiler *tr, const char *fmt, ...) {
     va_list args;
     va_start(args, fmt);
-    if (tr->out) {
-        vfprintf(tr->out, fmt, args);
-    } else {
-        char temp[1024];
-        vsnprintf(temp, sizeof(temp), fmt, args);
-        size_t len = strlen(temp);
-        if (tr->buf_pos + len < sizeof(tr->buffer) - 1) {
-            strcpy(&tr->buffer[tr->buf_pos], temp);
-            tr->buf_pos += len;
-        }
+    char temp[1024];
+    vsnprintf(temp, sizeof(temp), fmt, args);
+    size_t len = strlen(temp);
+    if (tr->buf_pos + len < sizeof(tr->buffer) - 1) {
+        strcpy(&tr->buffer[tr->buf_pos], temp);
+        tr->buf_pos += len;
     }
     va_end(args);
 }
@@ -708,6 +704,7 @@ static void transpile_c_to_upl(const char *c_source, TargetLang lang, FILE *out,
         transpile_function_or_statement(&tr);
     }
 
+    if (out) { fputs(tr.buffer, out); }
     if (out_buf && buf_size > 0) {
         strncpy(out_buf, tr.buffer, buf_size - 1);
         out_buf[buf_size - 1] = '\0';

@@ -17,7 +17,7 @@ typedef struct {
     uint8_t landing_pad_tail[6];
 } UPL_Comp3_Buffer;
 
-static inline void salto_logico_guardar(const char* nombre) {
+static inline void guardar_punto_control(const char* nombre) {
     printf("[SALTO_LOGICO] Punto de control guardado: %s\n", nombre);
 }
 
@@ -38,7 +38,7 @@ int32_t main(void) {
     total = total + calcular_fibonacci ( i ) ;
     i = i + 1 ;
 }
-    salto_logico_guardar("punto_fibonacci_completado.gxp");
+    guardar_punto_control("punto_fibonacci_completado.gxp");
     return total ;
 }
 
