@@ -15,7 +15,7 @@ typedef struct {
     int64_t valor_entero;
     uint32_t escala;
     uint8_t landing_pad_tail[6];
-} NeuroCOBOL_Comp3;
+} UPL_Comp3_Buffer;
 
 static inline void salto_logico_guardar(const char* nombre) {
     printf("[SALTO_LOGICO] Punto de control guardado: %s\n", nombre);
