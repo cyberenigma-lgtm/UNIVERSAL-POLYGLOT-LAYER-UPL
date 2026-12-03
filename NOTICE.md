@@ -1,3 +1,17 @@
+# Legal & Trademark Notice — UPL+ (Universal Polyglot Layer Plus)
+
+**Copyright (c) 2026 José Manuel Moreno (Noxferion). All rights reserved.**
+
+1. **Open Core License (Apache 2.0):**
+   The compiler (`uplc`), C99-to-UPL+ transpiler (`c2upl`), static audit engine (`uplc audit`), `COMP-3 BCD` decimal runtime, and open standard library (`modules/std/`) contained in this repository are licensed under the **Apache License, Version 2.0** (see `LICENSE`).
+
+2. **Trademark & Brand Reservation:**
+   The names **UPL+**, **Universal Polyglot Layer Plus**, and **Noxferion**, along with their official logos and visual assets (`assets/`), are trademarks and protected intellectual property of **José Manuel Moreno**. Under Section 6 of the Apache License 2.0, no license is granted to use these trade names or logos except as required for reasonable and customary attribution.
+
+3. **Proprietary & Commercial Engines (Excluded from Open Source):**
+   Specialized commercial engines and subsystems—including **DVTRGAS-30**, **NeuroCOBOL**, **GXNOX**, **IAGROK**, **NUASM**, **NeuroWill**, and **NEURO-OS Genesis**—are proprietary works registered under **SafeCreative** Intellectual Property protection. They are distributed separately under commercial EULA terms and are **not** licensed under Apache 2.0. See [docs/OPEN_CORE_MIGRATION.md](docs/OPEN_CORE_MIGRATION.md) for architectural details.
+
+---
 # 🌐 MultiLang Engineering & Collaboration Notice
 
 > **Noxferion (`@cyberenigma-lgtm`)** — Creator of **UPL+**, **MultiLang-ASM**, **NEURO-OS Genesis** & **GH-Bot-Radar**
