@@ -127,6 +127,7 @@ static void test_operator_precedence(void) {
     assert(strcmp(right->as.binary_expr.left->as.ident.name, "b") == 0);
     assert(strcmp(right->as.binary_expr.right->as.ident.name, "c") == 0);
 
+    upl_parser_free(&parser);
     upl_arena_free(&arena);
     printf("  [PASS] 3. Precedencia matematica de operadores (Dragon Book Pratt Parsing)\n");
 }
@@ -178,6 +179,8 @@ static void test_control_flow_bilingual(void) {
     assert(for_stmt->as.stmt_for.cond != NULL && for_stmt->as.stmt_for.cond->kind == AST_EXPR_BINARY);
     assert(for_stmt->as.stmt_for.step != NULL && for_stmt->as.stmt_for.step->kind == AST_EXPR_BINARY);
 
+    upl_parser_free(&p_for);
+    upl_parser_free(&parser);
     upl_arena_free(&arena);
     printf("  [PASS] 4. Estructuras de control de flujo (si/sino, para/for, mutabilidad)\n");
 }
@@ -199,6 +202,7 @@ static void test_raw_embed_block_ast(void) {
     assert(node->kind == AST_STMT_EMBED);
     assert(strstr(node->as.raw_block.raw_code, "volatile int status") != NULL);
 
+    upl_parser_free(&parser);
     upl_arena_free(&arena);
     printf("  [PASS] 5. Captura y preservacion de bloques C99 nativos (embed/incrustar)\n");
 }

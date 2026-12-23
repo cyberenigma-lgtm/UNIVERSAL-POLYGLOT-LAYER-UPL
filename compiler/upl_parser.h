@@ -40,4 +40,7 @@ UplAstNode* upl_parser_parse_expression(UplParser *parser);
 /* Parsear una especificación de tipo */
 UplAstNode* upl_parser_parse_type(UplParser *parser);
 
+/* Liberar los tokens internos retenidos por el parser */
+void upl_parser_free(UplParser *parser);
+
 #endif /* UPL_PARSER_H */

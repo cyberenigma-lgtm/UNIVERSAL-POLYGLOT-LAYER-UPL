@@ -41,6 +41,7 @@ static void advance(UplParser *p) {
         p->current = lexer_next_token(p->lexer);
         if (p->current.type != TOKEN_ERROR) break;
         error_at(p, &p->current, p->current.lexeme);
+        token_free(&p->current);
     }
 }
 
@@ -835,5 +836,12 @@ UplAstNode* upl_parser_parse_program(UplParser *p) {
         }
     }
 
+    upl_parser_free(p);
     return upl_ast_new_program(p->arena, items, line, col);
+}
+
+void upl_parser_free(UplParser *p) {
+    if (!p) return;
+    token_free(&p->current);
+    token_free(&p->previous);
 }

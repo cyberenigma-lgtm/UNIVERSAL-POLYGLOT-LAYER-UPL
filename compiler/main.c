@@ -317,7 +317,13 @@ static int run_audit_subcommand(int argc, char **argv) {
     fseek(f, 0, SEEK_SET);
     char *buf = (char*)malloc(sz + 1);
     if (!buf) { fclose(f); return 1; }
-    fread(buf, 1, sz, f);
+    size_t nread = fread(buf, 1, (size_t)sz, f);
+    if (nread != (size_t)sz) {
+        free(buf);
+        fclose(f);
+        fprintf(stderr, "[ERROR] Lectura incompleta del archivo de auditoria: %s\n", target_file);
+        return 1;
+    }
     buf[sz] = '\0';
     fclose(f);
 
@@ -898,7 +904,8 @@ int main(int argc, char **argv) {
             if (!ft) { printf("[ERROR] No se pudo crear buffer REPL.\n"); continue; }
             fprintf(ft, "pub fn main() -> i32 {\n    incrustar \"c\" {\n        %s\n    }\n    retornar 0;\n}\n", line);
             fclose(ft);
-            system("bin\\uplc.exe run _repl_tmp.upl");
+            int repl_ret = system("bin\\uplc.exe run _repl_tmp.upl");
+            (void)repl_ret;
             remove(tmp_upl);
             remove("_repl_tmp.upl.c");
             remove("_repl_tmp.upl.exe");
@@ -1226,7 +1233,7 @@ int main(int argc, char **argv) {
         snprintf(exe_filename, sizeof(exe_filename), "%s.exe", input_file);
     }
 
-    char gcc_cmd[2048];
+    char gcc_cmd[4096];
     bool is_shared = false;
     size_t out_len = strlen(exe_filename);
 #ifdef _WIN32
@@ -1308,7 +1315,8 @@ int main(int argc, char **argv) {
             if (*p == '/') *p = '\\';
         }
 #endif
-        system(exe_filename);
+        int run_ret = system(exe_filename);
+        (void)run_ret;
     }
 
     upl_arena_free(&arena);
