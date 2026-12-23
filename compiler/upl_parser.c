@@ -749,6 +749,25 @@ static UplAstNode* parse_declaration(UplParser *p) {
         return upl_ast_new_decl_import(p->arena, path, line, col);
     }
 
+    // Declaracion FFI nativa: extern ["C"] fn nombre(...) -> tipo;
+    if (check(p, TOKEN_IDENTIFIER) && p->current.lexeme &&
+        (strcmp(p->current.lexeme, "extern") == 0 || strcmp(p->current.lexeme, "externo") == 0)) {
+        advance(p);
+        if (check(p, TOKEN_LITERAL_STRING)) {
+            advance(p); /* ABI opcional, ej. "C" */
+        }
+        if (match(p, TOKEN_KEYWORD_FN)) {
+            UplAstNode *fn_decl = parse_fn_declaration(p, false);
+            if (fn_decl && fn_decl->as.decl_fn.body != NULL) {
+                error_at(p, &p->previous, "Una declaracion extern 'C' no debe llevar cuerpo; termina con ';'");
+                fn_decl->as.decl_fn.body = NULL;
+            }
+            return fn_decl;
+        }
+        error_at(p, &p->current, "Esperaba 'fn'/'funcion' tras 'extern'");
+        return NULL;
+    }
+
     // Declaraciones con modificadores (pub, shared, readonly)
     bool is_pub = false;
     bool is_shared = false;

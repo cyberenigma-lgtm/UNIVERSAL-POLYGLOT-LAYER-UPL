@@ -77,6 +77,19 @@ jobs:
         chmod +x test.sh upl.sh install.sh
         bash -e ./test.sh
 
+    - name: Run ASan & UBSan Sanitizer Verification (POSIX)
+      run: |
+        mkdir -p bin_san
+        gcc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/test_lexer.c compiler/lexer.c -I compiler -o bin_san/test_lexer
+        gcc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/test_parser.c compiler/upl_parser.c compiler/lexer.c compiler/upl_ast.c compiler/upl_arena.c -I compiler -o bin_san/test_parser
+        gcc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/test_comp3.c compiler/runtime/upl_comp3.c -I compiler/runtime -o bin_san/test_comp3
+        gcc -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer compiler/upl_arena.c compiler/lexer.c compiler/upl_ast.c compiler/upl_parser.c compiler/upl_sema.c compiler/upl_codegen.c compiler/runtime/upl_comp3.c compiler/main.c -I compiler -I compiler/runtime -o bin_san/uplc
+        ./bin_san/test_lexer
+        ./bin_san/test_parser
+        ./bin_san/test_comp3
+        ./bin_san/uplc check examples/quickstart_30s.upl
+        rm -rf bin_san
+
     - name: Run Formal SARIF Audit & Quickstart (POSIX)
       run: |
         ./bin/uplc audit examples/quickstart_30s.upl --format sarif -o bin/results.sarif

@@ -536,6 +536,7 @@ int main(int argc, char **argv) {
     bool emit_c_only = false;
     bool emit_header = false;
     bool allow_sema_errors = false;
+    bool no_hardening = false;
     bool target_wasm32 = false;
     bool dump_ast = false;
     bool dump_tokens = false;
@@ -1021,6 +1022,8 @@ int main(int argc, char **argv) {
             emit_header = true;
         } else if (strcmp(argv[i], "--allow-sema-errors") == 0) {
             allow_sema_errors = true;
+        } else if (strcmp(argv[i], "--freestanding") == 0 || strcmp(argv[i], "--no-hardening") == 0) {
+            no_hardening = true;
         } else if (strcmp(argv[i], "--dump-ast") == 0) {
             dump_ast = true;
         } else if (strcmp(argv[i], "--dump-tokens") == 0) {
@@ -1254,24 +1257,38 @@ int main(int argc, char **argv) {
 
     if (is_shared) {
         snprintf(gcc_cmd, sizeof(gcc_cmd),
-                 "gcc -O2 -s -shared \"%s\" \"%s\" -I \"%s\" "
+                 "gcc -O2 -s -shared %s \"%s\" \"%s\" -I \"%s\" "
 #ifdef _WIN32
-                 "-Wl,--export-all-symbols -luser32 -lgdi32 -lwinmm -lwinhttp "
+                 "-Wl,--export-all-symbols %s -luser32 -lgdi32 -lwinmm -lwinhttp "
 #else
-                 "-fPIC -pthread -lm "
+                 "-fPIC %s -pthread -lm "
 #endif
                  "%s -o \"%s\"",
-                 c_filename, runtime_c, runtime_dir, extra_gcc_flags, exe_filename);
+                 no_hardening ? "" : "-fstack-protector-strong -D_FORTIFY_SOURCE=2",
+                 c_filename, runtime_c, runtime_dir,
+#ifdef _WIN32
+                 no_hardening ? "" : "-Wl,--dynamicbase,--nxcompat,--high-entropy-va",
+#else
+                 no_hardening ? "" : "-Wl,-z,relro,-z,now",
+#endif
+                 extra_gcc_flags, exe_filename);
     } else {
         snprintf(gcc_cmd, sizeof(gcc_cmd),
-                 "gcc -O2 \"%s\" \"%s\" -I \"%s\" "
+                 "gcc -O2 %s \"%s\" \"%s\" -I \"%s\" "
 #ifdef _WIN32
-                 "-luser32 -lgdi32 -lwinmm -lwinhttp "
+                 "%s -luser32 -lgdi32 -lwinmm -lwinhttp "
 #else
-                 "-pthread -lm "
+                 "%s -pthread -lm "
 #endif
                  "%s -o \"%s\"",
-                 c_filename, runtime_c, runtime_dir, extra_gcc_flags, exe_filename);
+                 no_hardening ? "" : "-fstack-protector-strong -D_FORTIFY_SOURCE=2",
+                 c_filename, runtime_c, runtime_dir,
+#ifdef _WIN32
+                 no_hardening ? "" : "-Wl,--dynamicbase,--nxcompat,--high-entropy-va",
+#else
+                 no_hardening ? "" : "-fPIE -pie -Wl,-z,relro,-z,now",
+#endif
+                 extra_gcc_flags, exe_filename);
     }
 
     int ret = system(gcc_cmd);
