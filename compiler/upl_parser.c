@@ -231,6 +231,11 @@ static UplAstNode* parse_primary(UplParser *p) {
         return upl_ast_new_literal_str(p->arena, p->previous.lexeme, line, col);
     }
 
+    if (match(p, TOKEN_KEYWORD_MOVE)) {
+        const char *mname = upl_arena_strdup(p->arena, p->previous.lexeme ? p->previous.lexeme : "move");
+        return upl_ast_new_ident(p->arena, mname, line, col);
+    }
+
     if (match(p, TOKEN_IDENTIFIER)) {
         const char *name = p->previous.lexeme;
         if (strcmp(name, "true") == 0 || strcmp(name, "verdadero") == 0) {

@@ -63,6 +63,8 @@ static void sema_declare(UplSema *s, const char *name, bool is_mut, bool is_fn,
     sym->scope_depth = s->scope_depth;
     sym->is_mut = is_mut;
     sym->is_fn = is_fn;
+    sym->is_moved = false;
+    sym->moved_line = 0;
     sym->type_node = type_node;
     sym->decl_line = line;
     sym->decl_col = col;
@@ -105,6 +107,15 @@ static void sema_check_type_init(UplSema *s, const UplAstNode *type_node,
 static void sema_check_expr(UplSema *s, const UplAstNode *node) {
     if (!node) return;
     switch (node->kind) {
+        case AST_IDENTIFIER: {
+            UplSemaSym *sym = sema_lookup(s, node->as.ident.name);
+            if (sym && !sym->is_fn && sym->is_moved) {
+                sema_diag(s, UPL_DIAG_ERROR, node->line, node->column,
+                          "uso de variable movida '%s' (transferida en linea %zu)",
+                          node->as.ident.name, sym->moved_line);
+            }
+            break;
+        }
         case AST_EXPR_ASSIGN:
         case AST_EXPR_BINARY: {
             TokenType op = node->as.binary_expr.op;
@@ -128,6 +139,14 @@ static void sema_check_expr(UplSema *s, const UplAstNode *node) {
                     sema_check_type_init(s, sym->type_node, node->as.binary_expr.right,
                                          nm, node->line, node->column);
                 }
+                sema_check_expr(s, node->as.binary_expr.right);
+                /* Si es asignacion simple (=) a variable mutable, queda reinicializada */
+                if (sym && !sym->is_fn && sym->is_mut &&
+                    (node->kind == AST_EXPR_ASSIGN || op == TOKEN_OP_ASSIGN)) {
+                    sym->is_moved = false;
+                    sym->moved_line = 0;
+                }
+                break;
             }
             sema_check_expr(s, node->as.binary_expr.left);
             sema_check_expr(s, node->as.binary_expr.right);
@@ -136,12 +155,31 @@ static void sema_check_expr(UplSema *s, const UplAstNode *node) {
         case AST_EXPR_UNARY:
             sema_check_expr(s, node->as.unary_expr.operand);
             break;
-        case AST_EXPR_CALL:
-            sema_check_expr(s, node->as.call_expr.callee);
+        case AST_EXPR_CALL: {
+            bool is_move_call = false;
+            if (node->as.call_expr.callee &&
+                node->as.call_expr.callee->kind == AST_IDENTIFIER &&
+                node->as.call_expr.callee->as.ident.name) {
+                const char *cname = node->as.call_expr.callee->as.ident.name;
+                if (strcmp(cname, "move") == 0 || strcmp(cname, "mover") == 0) {
+                    is_move_call = true;
+                }
+            }
+            if (!is_move_call) {
+                sema_check_expr(s, node->as.call_expr.callee);
+            }
             for (UplAstList *a = node->as.call_expr.args; a != NULL; a = a->next) {
                 sema_check_expr(s, a->node);
+                if (is_move_call && a->node && a->node->kind == AST_IDENTIFIER) {
+                    UplSemaSym *sym = sema_lookup(s, a->node->as.ident.name);
+                    if (sym && !sym->is_fn) {
+                        sym->is_moved = true;
+                        sym->moved_line = node->line;
+                    }
+                }
             }
             break;
+        }
         case AST_EXPR_MEMBER:
             sema_check_expr(s, node->as.member_expr.object);
             break;

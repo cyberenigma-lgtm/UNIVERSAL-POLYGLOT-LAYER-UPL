@@ -26,6 +26,8 @@ typedef struct {
     int scope_depth;
     bool is_mut;
     bool is_fn;
+    bool is_moved;
+    size_t moved_line;
     const UplAstNode *type_node;
     size_t decl_line;
     size_t decl_col;

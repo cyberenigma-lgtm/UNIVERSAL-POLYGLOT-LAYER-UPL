@@ -1,0 +1,11 @@
+// Prueba negativa de analisis estatico use-after-move en upl_sema.c
+// Debe fallar con 'error: uso de variable movida' y codigo de salida 1.
+fn consumir(v: i32) -> i32 {
+    return v;
+}
+
+fn main() -> i32 {
+    let recurso: i32 = 42;
+    let copia: i32 = move(recurso);
+    return recurso;
+}
