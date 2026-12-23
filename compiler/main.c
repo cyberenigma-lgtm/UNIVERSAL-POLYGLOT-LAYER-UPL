@@ -813,11 +813,25 @@ int main(int argc, char **argv) {
         UplAstNode *chk_prog = upl_parser_parse_program(&chk_parser);
         if (chk_parser.had_error || !chk_prog) {
             fprintf(stderr, "[CHECK FAIL] %s: %s\n", argv[2], chk_parser.error_message);
+            upl_parser_free(&chk_parser);
             upl_arena_free(&chk_arena);
             free(src);
             return 1;
         }
-        printf("[CHECK OK] %s — sintaxis y AST validos (sin errores)\n", argv[2]);
+        UplSema chk_sema;
+        upl_sema_init(&chk_sema, argv[2]);
+        bool chk_sema_ok = upl_sema_check(&chk_sema, chk_prog);
+        if (chk_sema.diag_count > 0) {
+            upl_sema_print_diags(&chk_sema, stderr);
+        }
+        if (!chk_sema_ok) {
+            fprintf(stderr, "[CHECK FAIL] %s: %zu error(es) semantico(s), %zu aviso(s)\n",
+                    argv[2], chk_sema.error_count, chk_sema.warning_count);
+            upl_arena_free(&chk_arena);
+            free(src);
+            return 1;
+        }
+        printf("[CHECK OK] %s — sintaxis, AST y semantica validos (sin errores)\n", argv[2]);
         upl_arena_free(&chk_arena);
         free(src);
         return 0;
