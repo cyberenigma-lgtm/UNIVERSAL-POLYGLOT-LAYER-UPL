@@ -1,8 +1,8 @@
 {
     "name": "upl-lang",
     "displayName": "Universal Polyglot Layer (UPL)",
-    "description": "Soporte de lenguaje para UPL+ v3.1: resaltado UTF-8 en 13 idiomas, snippets, cliente LSP (upl_lsp.exe) con diagnosticos en vivo y comandos UPLC.",
-    "version": "3.1.0",
+    "description": "Soporte de lenguaje para UPL+ v3.0.0: resaltado UTF-8 en 13 idiomas, snippets, cliente LSP (upl_lsp.exe) con diagnosticos en vivo y comandos UPLC.",
+    "version": "3.0.0",
     "publisher": "noxferion",
     "icon": "images/icon.png",
     "main": "./extension.js",

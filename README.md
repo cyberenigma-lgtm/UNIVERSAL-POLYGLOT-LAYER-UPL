@@ -42,7 +42,7 @@
 4. **Source-Level Debugging with `#line` (`compiler/upl_codegen.c`):** emits `#line <line> "<file.upl>"` directives for step-by-step debugging in GDB/LLDB/VS Code.
 5. **Bidirectional C/C++ Interop (`--emit-header`):** generates clean `.h` headers with include guards and `extern "C"`.
 6. **JSON-RPC 2.0 LSP Server (`tools/upl_lsp.c` → `bin/upl_lsp.exe`):** supports `initialize`, `didOpen`, `didChange`, `completion`, `hover`, `publishDiagnostics`, `shutdown`, and `exit`, with a `4 MB` `Content-Length` cap and safe loop reads.
-7. **VS Code / Antigravity Extension (`extensions/upl-vscode/upl-lang-3.1.0.vsix`):** zero-dependency LSP client (`extension.js`) and commands for `uplc check`, `uplc run`, `--emit-header`, and `uplc new`.
+7. **VS Code / Antigravity Extension (`extensions/upl-vscode/upl-lang-3.0.0.vsix`):** zero-dependency LSP client (`extension.js`) and commands for `uplc check`, `uplc run`, `--emit-header`, and `uplc new`.
 8. **Hardened Parser (`compiler/upl_parser.c`):** forward declarations (`pub fn foo(...) -> i32;`), optional `pub` modifier on `struct` fields, and guaranteed-progress guard (`0` hangs across the 200-file `.upl` audit).
 9. **6 New Standard Modules (`modules/std/`):** `str`, `vec`, `log`, `cli`, `regex`, `http` (**23 zero-dependency `.upl` files**, **26/26 SHA-256 certified modules** in `upl.lock`).
 
@@ -117,7 +117,7 @@ This work (`UPL+ v3.0.0`) fully retains its **prior intellectual property regist
 4. **Depuración en fuente con `#line` (`compiler/upl_codegen.c`):** emite directivas `#line <linea> "<archivo.upl>"` para depurar paso a paso con GDB/LLDB/VS Code.
 5. **Interoperabilidad C/C++ bidireccional (`--emit-header`):** genera cabeceras `.h` limpias con *include guards* y `extern "C"`.
 6. **Servidor LSP JSON-RPC 2.0 (`tools/upl_lsp.c` → `bin/upl_lsp.exe`):** soporta `initialize`, `didOpen`, `didChange`, `completion`, `hover`, `publishDiagnostics`, `shutdown` y `exit`, con límite de `4 MB` en `Content-Length` y lectura segura en bucle.
-7. **Extensión VS Code / Antigravity (`extensions/upl-vscode/upl-lang-3.1.0.vsix`):** cliente LSP sin dependencias externas (`extension.js`) y comandos `uplc check`, `uplc run`, `--emit-header` y `uplc new`.
+7. **Extensión VS Code / Antigravity (`extensions/upl-vscode/upl-lang-3.0.0.vsix`):** cliente LSP sin dependencias externas (`extension.js`) y comandos `uplc check`, `uplc run`, `--emit-header` y `uplc new`.
 8. **Parser endurecido (`compiler/upl_parser.c`):** declaraciones adelantadas (`pub fn foo(...) -> i32;`), modificador `pub` opcional en campos de `struct` y guarda de progreso garantizado (`0` cuelgues en la auditoría de 200 archivos `.upl`).
 9. **6 nuevos módulos estándar (`modules/std/`):** `str`, `vec`, `log`, `cli`, `regex`, `http` (**23 archivos `.upl` sin dependencias**, **26/26 módulos certificados SHA-256** en `upl.lock`).
 
