@@ -1,0 +1,25 @@
+// ============================================================================
+// UPL+ Standard Library: std/log.upl — Structured Console Logging
+// ============================================================================
+modulo std_log;
+
+incrustar "c" {
+#include <stdio.h>
+#include <time.h>
+
+static void upl_log_emit(const char* level, const char* msg) {
+    time_t now = time(NULL);
+    struct tm* t = localtime(&now);
+    if (t) {
+        fprintf(stderr, "[%02d:%02d:%02d] [%s] %s\n", t->tm_hour, t->tm_min, t->tm_sec, level, msg ? msg : "");
+    } else {
+        fprintf(stderr, "[%s] %s\n", level, msg ? msg : "");
+    }
+}
+
+static void upl_log_debug(const char* msg) { upl_log_emit("DEBUG", msg); }
+static void upl_log_info(const char* msg)  { upl_log_emit("INFO ", msg); }
+static void upl_log_warn(const char* msg)  { upl_log_emit("WARN ", msg); }
+static void upl_log_error(const char* msg) { upl_log_emit("ERROR", msg); }
+}
+

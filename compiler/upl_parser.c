@@ -394,6 +394,7 @@ UplAstNode* upl_parser_parse_statement(UplParser *p) {
     if (match(p, TOKEN_KEYWORD_LET) || match(p, TOKEN_KEYWORD_CONST)) {
         bool is_mut = match(p, TOKEN_KEYWORD_MUT);
         bool is_own = match(p, TOKEN_KEYWORD_OWN);
+        (void)is_own;
         consume(p, TOKEN_IDENTIFIER, "Esperaba identificador para declaracion de variable");
         const char *name = upl_arena_strdup(p->arena, p->previous.lexeme);
         UplAstNode *type = NULL;
@@ -613,7 +614,12 @@ static UplAstNode* parse_fn_declaration(UplParser *p, bool is_pub) {
         ret_type = upl_parser_parse_type(p);
     }
 
-    UplAstNode *body = parse_block(p);
+    UplAstNode *body = NULL;
+    if (match(p, TOKEN_DELIM_SEMICOLON)) {
+        body = NULL; /* declaracion adelantada (forward declaration) */
+    } else {
+        body = parse_block(p);
+    }
     return upl_ast_new_decl_fn(p->arena, name, params, ret_type, body, is_pub, line, col);
 }
 
@@ -628,6 +634,7 @@ static UplAstNode* parse_struct_declaration(UplParser *p) {
     UplAstList *fields = NULL;
 
     while (!check(p, TOKEN_DELIM_RBRACE) && !check(p, TOKEN_EOF)) {
+        (void)match(p, TOKEN_KEYWORD_PUB); /* permitir campos 'pub id: u64' */
         consume(p, TOKEN_IDENTIFIER, "Esperaba nombre de campo");
         const char *fname = upl_arena_strdup(p->arena, p->previous.lexeme);
         consume(p, TOKEN_DELIM_COLON, "Esperaba ':' tras nombre de campo");
@@ -795,9 +802,15 @@ UplAstNode* upl_parser_parse_program(UplParser *p) {
     size_t col = p->current.column;
 
     while (!check(p, TOKEN_EOF)) {
+        size_t prev_l = p->current.line;
+        size_t prev_c = p->current.column;
+        TokenType prev_t = p->current.type;
         UplAstNode *decl = parse_declaration(p);
         if (decl) {
             upl_ast_list_append(p->arena, &items, decl);
+            if (p->current.type == prev_t && p->current.line == prev_l && p->current.column == prev_c) {
+                advance(p);
+            }
         } else {
             advance(p);
         }

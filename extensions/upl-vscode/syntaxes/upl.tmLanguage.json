@@ -76,15 +76,15 @@
             "patterns": [
                 {
                     "name": "keyword.control.upl",
-                    "match": "\\b(if|si|else|sino|while|mientras|for|para|return|retornar|break|romper|continue|continuar|defer|diferir|posponer|match|segun|case|caso|default|defecto)\\b"
+                    "match": "\\b(if|si|als|wenn|se|else|sino|sinon|anders|sonst|altrimenti|senao|while|mientras|tantque|terwijl|solange|mentre|enquanto|for|para|pour|voor|fuer|per|return|retornar|retourner|retourneer|zurueck|ritorna|retorne|break|romper|casser|breek|abbrechen|interrompi|continue|continuar|continuer|doorgaan|weiter|continua|defer|diferir|posponer|differer|uitstellen|aufschieben|match|segun|selon|keuze|auswahl|case|caso|cas|geval|fall|default|defecto|defaut|standaard|standard)\\b|(если|иначе|пока|для|вернуть|прервать|продолжить|отложить|выбор|случай|по_умолчанию|如果|否则|当|循环|返回|跳出|继续|延迟|匹配|分支|默认|もし|そうでなければ|の間|繰り返し|戻す|中断|続行|遅延|一致|場合|既定|만약|아니면|동안|반복|반환|중단|계속|지연|매치|경우|기본|اذا|والا|طالما|لكل|ارجاع|यदि|अन्यथा|जबतक|केलिए|लौटाएं)"
                 },
                 {
                     "name": "keyword.declaration.upl",
-                    "match": "\\b(fn|funcion|let|sea|mut|mutable|const|constante|struct|estructura|enum|enumeracion|module|modulo|import|importar|use|usar|pub|publico|as|como|extern|externo|own|propio|move|mover|shared|compartido|readonly|solo_lectura|lock_rank|rango_bloqueo)\\b"
+                    "match": "\\b(fn|funcion|fonction|functie|funktion|funzione|let|sea|soit|laat|lass|mut|mutable|veranderlijk|veraenderlich|const|constante|konstante|struct|estructura|structure|structuur|struktur|struttura|estrutura|enum|enumeracion|enumeration|module|modulo|modul|import|importar|importer|importeer|importiere|importa|use|usar|pub|publico|public|publiek|oeffentlich|pubblico|as|como|comme|extern|externo|own|propio|propre|eigen|besitz|move|mover|deplacer|verplaats|bewege|shared|compartido|partage|gedeeld|geteilt|readonly|solo_lectura|lecture_seule|alleen_lezen|schreibgeschuetzt|lock_rank|rango_bloqueo)\\b|(función|função|módulo|público|функция|пусть|изменяемый|константа|структура|перечисление|модуль|импорт|публичный|как|владеть|переместить|общий|только_чтение|函数|令|可变|常量|结构体|枚举|模块|导入|公开|作为|独占|移动|共享|只读|関数|変数|可変|定数|構造体|列挙|モジュール|取り込む|公開|として|所有|移動|共有|読取専用|함수|변수|가변|상수|구조체|열거|모듈|가져오기|공개|으로서|소유|이동|공유|읽기전용|دالة|متغير|وحدة|استيراد|عام|फलन|मान|मॉड्यूल|आयात|सार्वजनिक)"
                 },
                 {
                     "name": "keyword.other.asm.upl",
-                    "match": "\\b(asm|ensamblador|embed|incrustar)\\b"
+                    "match": "\\b(asm|ensamblador|embed|incrustar|integrer)\\b|(intégrer|встроить|嵌入|埋込|내장)"
                 }
             ]
         },

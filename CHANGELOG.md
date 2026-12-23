@@ -1,3 +1,12 @@
+## [3.0.0] - 2026-12-22 — Universal Polyglot Mega Update (Local Pre-Release)
+### Added
+- **UTF-8 Multilingual Lexer (`compiler/lexer.c`):** Native keyword support across **13 human languages**: English, Spanish, French/Belgian, Dutch/Belgian, German, Italian, Portuguese, Russian (`Русский`), Chinese (`中文`), Japanese (`日本語`), Korean (`한국어`), Arabic (`العربية`), and Hindi (`हिन्दी`).
+- **Expanded Polyglot Source Absorption (`compiler/main.c`):** Supports `.c`, `.h`, `.cpp`, `.cc`, `.cxx`, `.hpp`, `.py`, `.js`, `.mjs`, `.ts`, `.rs`, `.go`, `.java`, `.cs`, `.sql`, `.sh`, `.bat`, `.ps1`, `.json`, `.yaml`, `.yml`, `.toml`.
+- **New `uplc` CLI Commands:** `-h/--help/help/ayuda`, `check/verificar`, `fmt/formatear [-w]`, `repl`, `stats` (fixed raw-block skipping), `list/modulos`, `languages/lenguajes/langs`, and `doctor/info/estado`.
+- **6 New Zero-Dependency Standard Library Modules (`modules/std/`):** `str.upl`, `vec.upl`, `log.upl`, `cli.upl`, `regex.upl`, and `http.upl`.
+- **New Verification Suites:** `tests/test_v300_multilang.upl` and `tests/test_v300_wave2.upl`.
+
+---
 ## - 2026-12-03 — Open Core Edition (Apache 2.0)
 ### Changed & Consolidated
 - **Open Core Separation:** Extracted proprietary commercial engines (`DVTRGAS-30`, `NeuroCOBOL`, `GXNOX`, `IAGROK`, `NUASM`) to a separate private repository (`UPL-Enterprise-Engines`) and consolidated repository history into a clean baseline. See [docs/OPEN_CORE_MIGRATION.md](docs/OPEN_CORE_MIGRATION.md) for full details.

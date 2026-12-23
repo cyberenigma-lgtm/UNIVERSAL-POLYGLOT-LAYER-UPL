@@ -76,55 +76,191 @@ static Token create_token(TokenType type, const char* start, size_t length, size
     return token;
 }
 
+static bool is_utf8_lead_or_cont(char c) {
+    return ((unsigned char)c) >= 0x80;
+}
+
+static bool is_ident_start(char c) {
+    return isalpha((unsigned char)c) || c == '_' || is_utf8_lead_or_cont(c);
+}
+
+static bool is_ident_char(char c) {
+    return isalnum((unsigned char)c) || c == '_' || is_utf8_lead_or_cont(c);
+}
+
 static TokenType match_keyword(const char* lexeme) {
-    // Modularidad y visibilidad
-    if (strcmp(lexeme, "module") == 0 || strcmp(lexeme, "modulo") == 0) return TOKEN_KEYWORD_MODULE;
-    if (strcmp(lexeme, "import") == 0 || strcmp(lexeme, "importar") == 0) return TOKEN_KEYWORD_IMPORT;
-    if (strcmp(lexeme, "pub") == 0 || strcmp(lexeme, "publico") == 0) return TOKEN_KEYWORD_PUB;
+    // 1. Modularidad y visibilidad (EN, ES, FR/BE, NL/BE, DE, IT/PT, RU, ZH, JA, KO, AR, HI)
+    if (strcmp(lexeme, "module") == 0 || strcmp(lexeme, "modulo") == 0 || strcmp(lexeme, "módulo") == 0 ||
+        strcmp(lexeme, "modul") == 0 || strcmp(lexeme, "модуль") == 0 ||
+        strcmp(lexeme, "模块") == 0 || strcmp(lexeme, "モジュール") == 0 || strcmp(lexeme, "모듈") == 0 ||
+        strcmp(lexeme, "وحدة") == 0 || strcmp(lexeme, "मॉड्यूल") == 0)
+        return TOKEN_KEYWORD_MODULE;
 
-    // Subrutinas y variables
-    if (strcmp(lexeme, "fn") == 0 || strcmp(lexeme, "funcion") == 0) return TOKEN_KEYWORD_FN;
-    if (strcmp(lexeme, "let") == 0 || strcmp(lexeme, "sea") == 0) return TOKEN_KEYWORD_LET;
-    if (strcmp(lexeme, "mut") == 0 || strcmp(lexeme, "mutable") == 0) return TOKEN_KEYWORD_MUT;
-    if (strcmp(lexeme, "const") == 0 || strcmp(lexeme, "constante") == 0) return TOKEN_KEYWORD_CONST;
-    if (strcmp(lexeme, "struct") == 0 || strcmp(lexeme, "estructura") == 0) return TOKEN_KEYWORD_STRUCT;
-    
-    // Control de flujo
-    if (strcmp(lexeme, "if") == 0 || strcmp(lexeme, "si") == 0) return TOKEN_KEYWORD_IF;
-    if (strcmp(lexeme, "else") == 0 || strcmp(lexeme, "sino") == 0) return TOKEN_KEYWORD_ELSE;
-    if (strcmp(lexeme, "while") == 0 || strcmp(lexeme, "mientras") == 0) return TOKEN_KEYWORD_WHILE;
-    if (strcmp(lexeme, "for") == 0 || strcmp(lexeme, "para") == 0) return TOKEN_KEYWORD_FOR;
-    if (strcmp(lexeme, "return") == 0 || strcmp(lexeme, "retornar") == 0) return TOKEN_KEYWORD_RETURN;
-    if (strcmp(lexeme, "break") == 0 || strcmp(lexeme, "romper") == 0) return TOKEN_KEYWORD_BREAK;
-    if (strcmp(lexeme, "continue") == 0 || strcmp(lexeme, "continuar") == 0) return TOKEN_KEYWORD_CONTINUE;
-    if (strcmp(lexeme, "defer") == 0 || strcmp(lexeme, "diferir") == 0 || strcmp(lexeme, "posponer") == 0) return TOKEN_KEYWORD_DEFER;
-    if (strcmp(lexeme, "enum") == 0 || strcmp(lexeme, "enumeracion") == 0) return TOKEN_KEYWORD_ENUM;
-    if (strcmp(lexeme, "match") == 0 || strcmp(lexeme, "segun") == 0) return TOKEN_KEYWORD_MATCH;
-    if (strcmp(lexeme, "case") == 0 || strcmp(lexeme, "caso") == 0) return TOKEN_KEYWORD_CASE;
-    if (strcmp(lexeme, "default") == 0 || strcmp(lexeme, "defecto") == 0) return TOKEN_KEYWORD_DEFAULT;
-    
-    // Conversión de tipos
-    if (strcmp(lexeme, "as") == 0 || strcmp(lexeme, "como") == 0) return TOKEN_KEYWORD_AS;
+    if (strcmp(lexeme, "import") == 0 || strcmp(lexeme, "importar") == 0 || strcmp(lexeme, "importer") == 0 ||
+        strcmp(lexeme, "importeer") == 0 || strcmp(lexeme, "importiere") == 0 || strcmp(lexeme, "importa") == 0 ||
+        strcmp(lexeme, "импорт") == 0 || strcmp(lexeme, "导入") == 0 || strcmp(lexeme, "取り込む") == 0 || strcmp(lexeme, "가져오기") == 0 ||
+        strcmp(lexeme, "استيراد") == 0 || strcmp(lexeme, "आयात") == 0)
+        return TOKEN_KEYWORD_IMPORT;
 
-    // Tipos nativos de sistemas
+    if (strcmp(lexeme, "pub") == 0 || strcmp(lexeme, "publico") == 0 || strcmp(lexeme, "público") == 0 ||
+        strcmp(lexeme, "public") == 0 || strcmp(lexeme, "publiek") == 0 || strcmp(lexeme, "oeffentlich") == 0 ||
+        strcmp(lexeme, "pubblico") == 0 || strcmp(lexeme, "публичный") == 0 ||
+        strcmp(lexeme, "公开") == 0 || strcmp(lexeme, "公開") == 0 || strcmp(lexeme, "공개") == 0 ||
+        strcmp(lexeme, "عام") == 0 || strcmp(lexeme, "सार्वजनिक") == 0)
+        return TOKEN_KEYWORD_PUB;
+
+    // 2. Subrutinas, variables y estructuras
+    if (strcmp(lexeme, "fn") == 0 || strcmp(lexeme, "funcion") == 0 || strcmp(lexeme, "función") == 0 ||
+        strcmp(lexeme, "fonction") == 0 || strcmp(lexeme, "functie") == 0 || strcmp(lexeme, "funktion") == 0 ||
+        strcmp(lexeme, "funzione") == 0 || strcmp(lexeme, "função") == 0 || strcmp(lexeme, "функция") == 0 ||
+        strcmp(lexeme, "函数") == 0 || strcmp(lexeme, "関数") == 0 || strcmp(lexeme, "함수") == 0 ||
+        strcmp(lexeme, "دالة") == 0 || strcmp(lexeme, "फलन") == 0)
+        return TOKEN_KEYWORD_FN;
+
+    if (strcmp(lexeme, "let") == 0 || strcmp(lexeme, "sea") == 0 || strcmp(lexeme, "soit") == 0 ||
+        strcmp(lexeme, "laat") == 0 || strcmp(lexeme, "lass") == 0 || strcmp(lexeme, "пусть") == 0 ||
+        strcmp(lexeme, "令") == 0 || strcmp(lexeme, "変数") == 0 || strcmp(lexeme, "변수") == 0 ||
+        strcmp(lexeme, "متغير") == 0 || strcmp(lexeme, "मान") == 0)
+        return TOKEN_KEYWORD_LET;
+
+    if (strcmp(lexeme, "mut") == 0 || strcmp(lexeme, "mutable") == 0 || strcmp(lexeme, "veranderlijk") == 0 ||
+        strcmp(lexeme, "veraenderlich") == 0 || strcmp(lexeme, "изменяемый") == 0 ||
+        strcmp(lexeme, "可变") == 0 || strcmp(lexeme, "可変") == 0 || strcmp(lexeme, "가변") == 0)
+        return TOKEN_KEYWORD_MUT;
+
+    if (strcmp(lexeme, "const") == 0 || strcmp(lexeme, "constante") == 0 || strcmp(lexeme, "konstante") == 0 ||
+        strcmp(lexeme, "константа") == 0 || strcmp(lexeme, "常量") == 0 || strcmp(lexeme, "定数") == 0 || strcmp(lexeme, "상수") == 0)
+        return TOKEN_KEYWORD_CONST;
+
+    if (strcmp(lexeme, "struct") == 0 || strcmp(lexeme, "estructura") == 0 || strcmp(lexeme, "structure") == 0 ||
+        strcmp(lexeme, "structuur") == 0 || strcmp(lexeme, "struktur") == 0 || strcmp(lexeme, "struttura") == 0 ||
+        strcmp(lexeme, "estrutura") == 0 || strcmp(lexeme, "структура") == 0 ||
+        strcmp(lexeme, "结构体") == 0 || strcmp(lexeme, "構造体") == 0 || strcmp(lexeme, "구조체") == 0)
+        return TOKEN_KEYWORD_STRUCT;
+
+    // 3. Control de flujo
+    if (strcmp(lexeme, "if") == 0 || strcmp(lexeme, "si") == 0 || strcmp(lexeme, "als") == 0 ||
+        strcmp(lexeme, "wenn") == 0 || strcmp(lexeme, "se") == 0 || strcmp(lexeme, "если") == 0 ||
+        strcmp(lexeme, "如果") == 0 || strcmp(lexeme, "もし") == 0 || strcmp(lexeme, "만약") == 0 ||
+        strcmp(lexeme, "اذا") == 0 || strcmp(lexeme, "यदि") == 0)
+        return TOKEN_KEYWORD_IF;
+
+    if (strcmp(lexeme, "else") == 0 || strcmp(lexeme, "sino") == 0 || strcmp(lexeme, "sinon") == 0 ||
+        strcmp(lexeme, "anders") == 0 || strcmp(lexeme, "sonst") == 0 || strcmp(lexeme, "altrimenti") == 0 ||
+        strcmp(lexeme, "senao") == 0 || strcmp(lexeme, "senão") == 0 || strcmp(lexeme, "иначе") == 0 ||
+        strcmp(lexeme, "否则") == 0 || strcmp(lexeme, "そうでなければ") == 0 || strcmp(lexeme, "아니면") == 0 ||
+        strcmp(lexeme, "والا") == 0 || strcmp(lexeme, "अन्यथा") == 0)
+        return TOKEN_KEYWORD_ELSE;
+
+    if (strcmp(lexeme, "while") == 0 || strcmp(lexeme, "mientras") == 0 || strcmp(lexeme, "tantque") == 0 ||
+        strcmp(lexeme, "terwijl") == 0 || strcmp(lexeme, "solange") == 0 || strcmp(lexeme, "mentre") == 0 ||
+        strcmp(lexeme, "enquanto") == 0 || strcmp(lexeme, "пока") == 0 ||
+        strcmp(lexeme, "当") == 0 || strcmp(lexeme, "の間") == 0 || strcmp(lexeme, "동안") == 0 ||
+        strcmp(lexeme, "طالما") == 0 || strcmp(lexeme, "जबतक") == 0)
+        return TOKEN_KEYWORD_WHILE;
+
+    if (strcmp(lexeme, "for") == 0 || strcmp(lexeme, "para") == 0 || strcmp(lexeme, "pour") == 0 ||
+        strcmp(lexeme, "voor") == 0 || strcmp(lexeme, "fuer") == 0 || strcmp(lexeme, "für") == 0 ||
+        strcmp(lexeme, "per") == 0 || strcmp(lexeme, "для") == 0 ||
+        strcmp(lexeme, "循环") == 0 || strcmp(lexeme, "繰り返し") == 0 || strcmp(lexeme, "반복") == 0 ||
+        strcmp(lexeme, "لكل") == 0 || strcmp(lexeme, "केलिए") == 0)
+        return TOKEN_KEYWORD_FOR;
+
+    if (strcmp(lexeme, "return") == 0 || strcmp(lexeme, "retornar") == 0 || strcmp(lexeme, "retourner") == 0 ||
+        strcmp(lexeme, "retourneer") == 0 || strcmp(lexeme, "zurueck") == 0 || strcmp(lexeme, "zurück") == 0 ||
+        strcmp(lexeme, "ritorna") == 0 || strcmp(lexeme, "retorne") == 0 || strcmp(lexeme, "вернуть") == 0 ||
+        strcmp(lexeme, "返回") == 0 || strcmp(lexeme, "戻す") == 0 || strcmp(lexeme, "반환") == 0 ||
+        strcmp(lexeme, "ارجاع") == 0 || strcmp(lexeme, "लौटाएं") == 0)
+        return TOKEN_KEYWORD_RETURN;
+
+    if (strcmp(lexeme, "break") == 0 || strcmp(lexeme, "romper") == 0 || strcmp(lexeme, "casser") == 0 ||
+        strcmp(lexeme, "breek") == 0 || strcmp(lexeme, "abbrechen") == 0 || strcmp(lexeme, "interrompi") == 0 ||
+        strcmp(lexeme, "прервать") == 0 || strcmp(lexeme, "跳出") == 0 || strcmp(lexeme, "中断") == 0 || strcmp(lexeme, "중단") == 0)
+        return TOKEN_KEYWORD_BREAK;
+
+    if (strcmp(lexeme, "continue") == 0 || strcmp(lexeme, "continuar") == 0 || strcmp(lexeme, "continuer") == 0 ||
+        strcmp(lexeme, "doorgaan") == 0 || strcmp(lexeme, "weiter") == 0 || strcmp(lexeme, "continua") == 0 ||
+        strcmp(lexeme, "продолжить") == 0 || strcmp(lexeme, "继续") == 0 || strcmp(lexeme, "続行") == 0 || strcmp(lexeme, "계속") == 0)
+        return TOKEN_KEYWORD_CONTINUE;
+
+    if (strcmp(lexeme, "defer") == 0 || strcmp(lexeme, "diferir") == 0 || strcmp(lexeme, "posponer") == 0 ||
+        strcmp(lexeme, "differer") == 0 || strcmp(lexeme, "différer") == 0 || strcmp(lexeme, "uitstellen") == 0 ||
+        strcmp(lexeme, "aufschieben") == 0 || strcmp(lexeme, "отложить") == 0 ||
+        strcmp(lexeme, "延迟") == 0 || strcmp(lexeme, "遅延") == 0 || strcmp(lexeme, "지연") == 0)
+        return TOKEN_KEYWORD_DEFER;
+
+    if (strcmp(lexeme, "enum") == 0 || strcmp(lexeme, "enumeracion") == 0 || strcmp(lexeme, "enumeración") == 0 ||
+        strcmp(lexeme, "enumeration") == 0 || strcmp(lexeme, "перечисление") == 0 ||
+        strcmp(lexeme, "枚举") == 0 || strcmp(lexeme, "列挙") == 0 || strcmp(lexeme, "열거") == 0)
+        return TOKEN_KEYWORD_ENUM;
+
+    if (strcmp(lexeme, "match") == 0 || strcmp(lexeme, "segun") == 0 || strcmp(lexeme, "según") == 0 ||
+        strcmp(lexeme, "selon") == 0 || strcmp(lexeme, "keuze") == 0 || strcmp(lexeme, "auswahl") == 0 ||
+        strcmp(lexeme, "выбор") == 0 || strcmp(lexeme, "匹配") == 0 || strcmp(lexeme, "一致") == 0 || strcmp(lexeme, "매치") == 0)
+        return TOKEN_KEYWORD_MATCH;
+
+    if (strcmp(lexeme, "case") == 0 || strcmp(lexeme, "caso") == 0 || strcmp(lexeme, "cas") == 0 ||
+        strcmp(lexeme, "geval") == 0 || strcmp(lexeme, "fall") == 0 || strcmp(lexeme, "случай") == 0 ||
+        strcmp(lexeme, "分支") == 0 || strcmp(lexeme, "場合") == 0 || strcmp(lexeme, "경우") == 0)
+        return TOKEN_KEYWORD_CASE;
+
+    if (strcmp(lexeme, "default") == 0 || strcmp(lexeme, "defecto") == 0 || strcmp(lexeme, "defaut") == 0 ||
+        strcmp(lexeme, "défaut") == 0 || strcmp(lexeme, "standaard") == 0 || strcmp(lexeme, "standard") == 0 ||
+        strcmp(lexeme, "по_умолчанию") == 0 || strcmp(lexeme, "默认") == 0 || strcmp(lexeme, "既定") == 0 || strcmp(lexeme, "기본") == 0)
+        return TOKEN_KEYWORD_DEFAULT;
+
+    // 4. Conversión de tipos y operadores lógicos textuales
+    if (strcmp(lexeme, "as") == 0 || strcmp(lexeme, "como") == 0 || strcmp(lexeme, "comme") == 0 ||
+        strcmp(lexeme, "как") == 0 || strcmp(lexeme, "作为") == 0 || strcmp(lexeme, "として") == 0 || strcmp(lexeme, "으로서") == 0)
+        return TOKEN_KEYWORD_AS;
+
     if (strcmp(lexeme, "comp3") == 0) return TOKEN_KEYWORD_COMP3;
-    
-    // Operadores logicos textuales
-    if (strcmp(lexeme, "and") == 0) return TOKEN_OP_AND;
-    if (strcmp(lexeme, "or") == 0) return TOKEN_OP_OR;
-    if (strcmp(lexeme, "not") == 0) return TOKEN_OP_NOT;
 
-    // Bloques nativos e inline
+    if (strcmp(lexeme, "and") == 0 || strcmp(lexeme, "et") == 0 || strcmp(lexeme, "en") == 0 ||
+        strcmp(lexeme, "und") == 0 || strcmp(lexeme, "и") == 0 || strcmp(lexeme, "且") == 0 ||
+        strcmp(lexeme, "かつ") == 0 || strcmp(lexeme, "그리고") == 0)
+        return TOKEN_OP_AND;
+
+    if (strcmp(lexeme, "or") == 0 || strcmp(lexeme, "ou") == 0 || strcmp(lexeme, "of") == 0 ||
+        strcmp(lexeme, "oder") == 0 || strcmp(lexeme, "или") == 0 || strcmp(lexeme, "或") == 0 ||
+        strcmp(lexeme, "または") == 0 || strcmp(lexeme, "또는") == 0)
+        return TOKEN_OP_OR;
+
+    if (strcmp(lexeme, "not") == 0 || strcmp(lexeme, "non") == 0 || strcmp(lexeme, "niet") == 0 ||
+        strcmp(lexeme, "nicht") == 0 || strcmp(lexeme, "не") == 0 || strcmp(lexeme, "非") == 0 ||
+        strcmp(lexeme, "でない") == 0 || strcmp(lexeme, "아님") == 0)
+        return TOKEN_OP_NOT;
+
+    // 5. Bloques nativos e inline
     if (strcmp(lexeme, "asm") == 0 || strcmp(lexeme, "ensamblador") == 0) return TOKEN_KEYWORD_ASM;
-    if (strcmp(lexeme, "embed") == 0 || strcmp(lexeme, "incrustar") == 0) return TOKEN_KEYWORD_EMBED;
+    if (strcmp(lexeme, "embed") == 0 || strcmp(lexeme, "incrustar") == 0 || strcmp(lexeme, "integrer") == 0 ||
+        strcmp(lexeme, "intégrer") == 0 || strcmp(lexeme, "встроить") == 0 ||
+        strcmp(lexeme, "嵌入") == 0 || strcmp(lexeme, "埋込") == 0 || strcmp(lexeme, "내장") == 0)
+        return TOKEN_KEYWORD_EMBED;
 
-    // Extensiones Soberanas v2.3.0 (Tipos Afines, Concurrencia y Jerarquia de Locks)
-    if (strcmp(lexeme, "own") == 0 || strcmp(lexeme, "propio") == 0) return TOKEN_KEYWORD_OWN;
-    if (strcmp(lexeme, "move") == 0 || strcmp(lexeme, "mover") == 0) return TOKEN_KEYWORD_MOVE;
+    // 6. Extensiones Soberanas (Tipos Afines, Concurrencia y Jerarquía de Locks)
+    if (strcmp(lexeme, "own") == 0 || strcmp(lexeme, "propio") == 0 || strcmp(lexeme, "propre") == 0 ||
+        strcmp(lexeme, "eigen") == 0 || strcmp(lexeme, "besitz") == 0 || strcmp(lexeme, "владеть") == 0 ||
+        strcmp(lexeme, "独占") == 0 || strcmp(lexeme, "所有") == 0 || strcmp(lexeme, "소유") == 0)
+        return TOKEN_KEYWORD_OWN;
+
+    if (strcmp(lexeme, "move") == 0 || strcmp(lexeme, "mover") == 0 || strcmp(lexeme, "deplacer") == 0 ||
+        strcmp(lexeme, "déplacer") == 0 || strcmp(lexeme, "verplaats") == 0 || strcmp(lexeme, "bewege") == 0 ||
+        strcmp(lexeme, "переместить") == 0 || strcmp(lexeme, "移动") == 0 || strcmp(lexeme, "移動") == 0 || strcmp(lexeme, "이동") == 0)
+        return TOKEN_KEYWORD_MOVE;
+
     if (strcmp(lexeme, "lock_rank") == 0 || strcmp(lexeme, "rango_bloqueo") == 0) return TOKEN_KEYWORD_LOCK_RANK;
-    if (strcmp(lexeme, "shared") == 0 || strcmp(lexeme, "compartido") == 0) return TOKEN_KEYWORD_SHARED;
-    if (strcmp(lexeme, "readonly") == 0 || strcmp(lexeme, "solo_lectura") == 0) return TOKEN_KEYWORD_READONLY;
-    
+
+    if (strcmp(lexeme, "shared") == 0 || strcmp(lexeme, "compartido") == 0 || strcmp(lexeme, "partage") == 0 ||
+        strcmp(lexeme, "partagé") == 0 || strcmp(lexeme, "gedeeld") == 0 || strcmp(lexeme, "geteilt") == 0 ||
+        strcmp(lexeme, "общий") == 0 || strcmp(lexeme, "共享") == 0 || strcmp(lexeme, "共有") == 0 || strcmp(lexeme, "공유") == 0)
+        return TOKEN_KEYWORD_SHARED;
+
+    if (strcmp(lexeme, "readonly") == 0 || strcmp(lexeme, "solo_lectura") == 0 || strcmp(lexeme, "lecture_seule") == 0 ||
+        strcmp(lexeme, "alleen_lezen") == 0 || strcmp(lexeme, "schreibgeschuetzt") == 0 || strcmp(lexeme, "только_чтение") == 0 ||
+        strcmp(lexeme, "只读") == 0 || strcmp(lexeme, "読取専用") == 0 || strcmp(lexeme, "읽기전용") == 0)
+        return TOKEN_KEYWORD_READONLY;
+
     return TOKEN_IDENTIFIER;
 }
 
@@ -133,7 +269,7 @@ static Token read_identifier_or_keyword(Lexer* lexer) {
     size_t start_col = lexer->column;
     size_t start_line = lexer->line;
 
-    while (isalnum((unsigned char)peek(lexer)) || peek(lexer) == '_') {
+    while (is_ident_char(peek(lexer))) {
         advance(lexer);
     }
 
@@ -298,7 +434,7 @@ Token lexer_next_token(Lexer* lexer) {
         return create_token(TOKEN_EOF, "", 0, start_line, start_col);
     }
 
-    if (isalpha((unsigned char)c) || c == '_') {
+    if (is_ident_start(c)) {
         return read_identifier_or_keyword(lexer);
     }
 

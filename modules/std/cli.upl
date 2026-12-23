@@ -1,0 +1,28 @@
+// ============================================================================
+// UPL+ Standard Library: std/cli.upl — Lightweight Command-Line Arg Parser
+// ============================================================================
+modulo std_cli;
+
+incrustar "c" {
+#include <string.h>
+
+static int upl_cli_has_flag(int argc, char** argv, const char* flag) {
+    if (!argv || !flag) return 0;
+    for (int i = 1; i < argc; ++i) {
+        if (argv[i] && strcmp(argv[i], flag) == 0) return 1;
+    }
+    return 0;
+}
+
+static const char* upl_cli_get_opt(int argc, char** argv, const char* key, const char* fallback) {
+    if (!argv || !key) return fallback;
+    size_t kl = strlen(key);
+    for (int i = 1; i < argc; ++i) {
+        if (!argv[i]) continue;
+        if (strcmp(argv[i], key) == 0 && i + 1 < argc) return argv[i + 1];
+        if (strncmp(argv[i], key, kl) == 0 && argv[i][kl] == '=') return argv[i] + kl + 1;
+    }
+    return fallback;
+}
+}
+

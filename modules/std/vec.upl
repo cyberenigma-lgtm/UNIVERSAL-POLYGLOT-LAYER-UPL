@@ -1,0 +1,64 @@
+// ============================================================================
+// UPL+ Standard Library: std/vec.upl — Bounds-Checked Dynamic i64 Vector
+// ============================================================================
+modulo std_vec;
+
+incrustar "c" {
+#include <stdlib.h>
+#include <stdint.h>
+
+typedef struct {
+    int64_t* data;
+    size_t len;
+    size_t cap;
+} UplVecI64;
+
+static int upl_vec_init(UplVecI64* v, size_t initial_cap) {
+    if (!v) return -1;
+    if (initial_cap < 4) initial_cap = 4;
+    v->data = (int64_t*)malloc(initial_cap * sizeof(int64_t));
+    if (!v->data) return -1;
+    v->len = 0;
+    v->cap = initial_cap;
+    return 0;
+}
+
+static int upl_vec_push(UplVecI64* v, int64_t val) {
+    if (!v) return -1;
+    if (v->len >= v->cap) {
+        size_t next_cap = v->cap * 2;
+        int64_t* nb = (int64_t*)realloc(v->data, next_cap * sizeof(int64_t));
+        if (!nb) return -1;
+        v->data = nb;
+        v->cap = next_cap;
+    }
+    v->data[v->len++] = val;
+    return 0;
+}
+
+static int upl_vec_get(const UplVecI64* v, size_t idx, int64_t* out) {
+    if (!v || !out || idx >= v->len) return -1;
+    *out = v->data[idx];
+    return 0;
+}
+
+static int upl_vec_pop(UplVecI64* v, int64_t* out) {
+    if (!v || v->len == 0) return -1;
+    v->len--;
+    if (out) *out = v->data[v->len];
+    return 0;
+}
+
+static size_t upl_vec_len(const UplVecI64* v) {
+    return v ? v->len : 0;
+}
+
+static void upl_vec_free(UplVecI64* v) {
+    if (!v) return;
+    free(v->data);
+    v->data = NULL;
+    v->len = 0;
+    v->cap = 0;
+}
+}
+

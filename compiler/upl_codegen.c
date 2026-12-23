@@ -267,8 +267,22 @@ static void emit_block(UplCodeGen *gen, const UplAstNode *node) {
     fprintf(gen->out, "}\n");
 }
 
+static void emit_line_directive(UplCodeGen *gen, size_t line) {
+    if (!gen->emit_line_directives || !gen->source_file || !gen->source_file[0] || line == 0) return;
+    if (line == gen->last_emitted_line) return;
+    gen->last_emitted_line = line;
+    fprintf(gen->out, "#line %zu \"", line);
+    for (const char *p = gen->source_file; *p; ++p) {
+        if (*p == '\\') fputs("\\\\", gen->out);
+        else if (*p == '"') fputs("\\\"", gen->out);
+        else fputc(*p, gen->out);
+    }
+    fprintf(gen->out, "\"\n");
+}
+
 static void emit_statement(UplCodeGen *gen, const UplAstNode *node) {
     if (!node) return;
+    emit_line_directive(gen, node->line);
     emit_indent(gen);
 
     switch (node->kind) {
@@ -472,6 +486,16 @@ void upl_codegen_init(UplCodeGen *gen, FILE *out) {
     gen->error_message[0] = '\0';
     gen->pointer_var_count = 0;
     gen->defer_count = 0;
+    gen->source_file = NULL;
+    gen->last_emitted_line = 0;
+    gen->emit_line_directives = false;
+}
+
+void upl_codegen_set_source(UplCodeGen *gen, const char *filename) {
+    if (!gen) return;
+    gen->source_file = filename;
+    gen->last_emitted_line = 0;
+    gen->emit_line_directives = (filename != NULL && filename[0] != '\0');
 }
 
 bool upl_codegen_generate(UplCodeGen *gen, const UplAstNode *program) {
@@ -606,6 +630,7 @@ bool upl_codegen_generate(UplCodeGen *gen, const UplAstNode *program) {
     for (UplAstList *l = program->as.program.items; l != NULL; l = l->next) {
         if (l->node->kind == AST_DECL_FN) {
             const char *fname = l->node->as.decl_fn.name;
+            if (!l->node->as.decl_fn.body) continue; /* forward declaration */
             bool is_entrypoint = (strcmp(fname, "main") == 0 || strcmp(fname, "kmain") == 0 || strcmp(fname, "principal") == 0);
 
             upl_codegen_clear_pointer_vars(gen);
@@ -629,8 +654,10 @@ bool upl_codegen_generate(UplCodeGen *gen, const UplAstNode *program) {
                 fprintf(gen->out, "    }\n");
                 fprintf(gen->out, "}\n");
                 fprintf(gen->out, "#endif\n");
+                emit_line_directive(gen, l->node->line);
                 fprintf(gen->out, "int main(int argc, char **argv) ");
             } else {
+                emit_line_directive(gen, l->node->line);
                 if (l->node->as.decl_fn.is_pub) {
                     fprintf(gen->out, "UPL_EXPORT ");
                 }
@@ -649,5 +676,44 @@ bool upl_codegen_generate(UplCodeGen *gen, const UplAstNode *program) {
         }
     }
 
+    return true;
+}
+
+bool upl_codegen_emit_header(const UplAstNode *program, FILE *out, const char *guard_name) {
+    if (!program || program->kind != AST_PROGRAM || !out) return false;
+    char guard[128];
+    size_t gi = 0;
+    guard[gi++] = 'U'; guard[gi++] = 'P'; guard[gi++] = 'L'; guard[gi++] = '_';
+    const char *src = guard_name ? guard_name : "MODULE_H";
+    for (size_t i = 0; src[i] && gi < sizeof(guard) - 1; ++i) {
+        char c = src[i];
+        if ((c >= 'a' && c <= 'z')) c = (char)(c - 'a' + 'A');
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) guard[gi++] = c;
+        else if (c == '.' || c == '_' || c == '-' || c == '/' || c == '\\') guard[gi++] = '_';
+    }
+    guard[gi] = '\0';
+
+    UplCodeGen g;
+    upl_codegen_init(&g, out);
+    fprintf(out, "/* Cabecera C/C++ generada por uplc --emit-header */\n");
+    fprintf(out, "#ifndef %s\n#define %s\n\n", guard, guard);
+    fprintf(out, "#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n\n");
+    fprintf(out, "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
+
+    for (UplAstList *l = program->as.program.items; l != NULL; l = l->next) {
+        if (!l->node || l->node->kind != AST_DECL_FN) continue;
+        const char *fname = l->node->as.decl_fn.name;
+        if (strcmp(fname, "main") == 0 || strcmp(fname, "kmain") == 0 || strcmp(fname, "principal") == 0) continue;
+        emit_type(&g, l->node->as.decl_fn.return_type);
+        fprintf(out, " %s(", fname);
+        for (UplAstList *p = l->node->as.decl_fn.params; p != NULL; p = p->next) {
+            emit_type(&g, p->node->as.decl_param.type);
+            fprintf(out, " %s", p->node->as.decl_param.name);
+            if (p->next) fprintf(out, ", ");
+        }
+        fprintf(out, ");\n");
+    }
+
+    fprintf(out, "\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* %s */\n", guard);
     return true;
 }

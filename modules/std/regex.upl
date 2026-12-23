@@ -1,0 +1,48 @@
+// ============================================================================
+// UPL+ Standard Library: std/regex.upl — Lightweight Pattern & Glob Matcher
+// ============================================================================
+modulo std_regex;
+
+incrustar "c" {
+#include <ctype.h>
+
+// Soporta: * (cualquier secuencia), ? (1 char), \d (digito), \w (alfanum), literal
+static int upl_pattern_match_impl(const char* pat, const char* txt) {
+    while (*pat && *txt) {
+        if (*pat == '*') {
+            while (*pat == '*') pat++;
+            if (!*pat) return 1;
+            while (*txt) {
+                if (upl_pattern_match_impl(pat, txt)) return 1;
+                txt++;
+            }
+            return 0;
+        }
+        if (*pat == '\\' && pat[1] != '\0') {
+            pat++;
+            if (*pat == 'd') {
+                if (!isdigit((unsigned char)*txt)) return 0;
+            } else if (*pat == 'w') {
+                if (!isalnum((unsigned char)*txt) && *txt != '_') return 0;
+            } else {
+                if (*pat != *txt) return 0;
+            }
+            pat++; txt++;
+            continue;
+        }
+        if (*pat == '?' || *pat == *txt) {
+            pat++; txt++;
+            continue;
+        }
+        return 0;
+    }
+    while (*pat == '*') pat++;
+    return (*pat == '\0' && *txt == '\0') ? 1 : 0;
+}
+
+static int upl_regex_match(const char* pattern, const char* text) {
+    if (!pattern || !text) return 0;
+    return upl_pattern_match_impl(pattern, text);
+}
+}
+

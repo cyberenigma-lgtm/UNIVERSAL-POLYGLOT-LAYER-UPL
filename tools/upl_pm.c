@@ -14,7 +14,7 @@
 #define mkdir_compat(path) mkdir(path, 0755)
 #endif
 
-#define UPL_PM_VERSION "2.4.0"
+#define UPL_PM_VERSION "3.0.0"
 #define UPL_LOCKFILE   "upl.lock"
 
 /* Implementacion C99 pura y determinista de SHA-256 (FIPS PUB 180-4) */
@@ -183,6 +183,12 @@ static const UplModuleEntry g_catalogue[] = {
     {"std/sync",        "LOCK-RANK",    "modules/std/sync.upl",                 "Mutex jerarquico con rango anti-deadlock"},
     {"std/json",        "SERIALIZ",     "modules/std/json.upl",                 "Parser/serializador JSON streaming"},
     {"std/time",        "CRONOMETR",    "modules/std/time.upl",                 "Temporizador de alta resolucion QPC"},
+    {"std/str",         "CADENAS",      "modules/std/str.upl",                  "Utilidades seguras de cadenas C99 sin dependencias"},
+    {"std/vec",         "CONTENEDOR",   "modules/std/vec.upl",                  "Vector dinamico i64 con comprobacion de limites"},
+    {"std/log",         "LOGGING",      "modules/std/log.upl",                  "Logging estructurado con timestamps y niveles"},
+    {"std/cli",         "CLI/ARGS",     "modules/std/cli.upl",                  "Parser ligero de argumentos y flags"},
+    {"std/regex",       "PATRONES",     "modules/std/regex.upl",                "Matcher ligero de globs y patrones (*, ?, \\d, \\w)"},
+    {"std/http",        "HTTP/1.1",     "modules/std/http.upl",                 "Constructores y parser ligero HTTP/1.1"},
 
     // 2. Modulos Publicos de Red, Computo y Emulacion
     {"net/gh_bot_radar","ANTI-BOT/SEC", "modules/net/gh_bot_radar.upl",         "Radar anti-bots y follow-farming de GitHub O(1)"},
@@ -201,8 +207,7 @@ static bool file_exists(const char *path) {
 
 static void print_banner(void) {
     printf("====================================================================\n");
-    printf("  UPL PM: GESTOR SOBERANO DE MODULOS Y PAQUETES (v%s)\n", UPL_PM_VERSION);
-    printf("  Toolchain Nativa Freestanding | Cero Dependencias Externas\n");
+    printf("  UPL PM v%s — Gestor de modulos (C99, sin dependencias externas)\n", UPL_PM_VERSION);
     printf("====================================================================\n\n");
 }
 

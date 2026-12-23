@@ -1,0 +1,22 @@
+// Stress test para extension UPL+ v3.1.0 (LSP en vivo + upl_sema + --emit-header)
+// 1. Al abrir este archivo en VS Code / Antigravity, upl_lsp.exe debe subrayar 3 avisos/errores:
+//    - Incompatibilidad de tipo en 'bad_num' (cadena asignada a i32)
+//    - Asignacion a variable inmutable 'fijo'
+//    - Redeclaracion de 'dup' en el mismo ambito
+// 2. Puedes lanzar tambien:
+//    - Ctrl+Shift+P -> "UPL+: Emitir cabecera C/C++ (--emit-header)"
+//    - Ctrl+Shift+P -> "UPL+: Verificar archivo (uplc check)"
+
+pub fn calcular_tarifa(base: i32, factor: i32) -> i32 {
+    return base * factor;
+}
+
+pub fn prueba_diagnosticos() -> i32 {
+    let bad_num: i32 = "no_es_un_numero";
+    let fijo: i32 = 42;
+    fijo = 99;
+    let dup: i32 = 1;
+    let dup: i32 = 2;
+    return calcular_tarifa(fijo, dup);
+}
+

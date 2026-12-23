@@ -1,0 +1,59 @@
+// ============================================================================
+// TEST MULTILINGUE UNIVERSAL UPL+ v3.0 (UTF-8: ES, FR, RU, ZH, JA, KO)
+// ============================================================================
+importar modules/std/str.upl;
+importar modules/std/vec.upl;
+importar modules/std/log.upl;
+importar modules/std/cli.upl;
+
+// Funcion en FRANCES (Belge FR)
+fonction sum_fr(a: i32, b: i32) -> i32 {
+    retourner a + b;
+}
+
+// Funcion en RUSO (Русский)
+функция sum_ru(a: i32, b: i32) -> i32 {
+    вернуть a + b;
+}
+
+// Funcion en CHINO (中文)
+函数 sum_zh(a: i32, b: i32) -> i32 {
+    返回 a + b;
+}
+
+// Funcion en JAPONES (日本語)
+関数 sum_ja(a: i32, b: i32) -> i32 {
+    戻す a + b;
+}
+
+// Funcion en COREANO (한국어)
+함수 sum_ko(a: i32, b: i32) -> i32 {
+    반환 a + b;
+}
+
+pub fn main() -> i32 {
+    incrustar "c" {
+        upl_log_info("Probando UPL+ v3.0 Universal Polyglot...");
+
+        // std/str
+        if (!upl_str_starts_with("UPL+ v3.0", "UPL+")) return 1;
+        if (!upl_str_contains("Universal Polyglot", "Polyglot")) return 2;
+        if (upl_str_count_char("bananas", 'a') != 3) return 3;
+
+        // std/vec
+        UplVecI64 v;
+        if (upl_vec_init(&v, 4) != 0) return 4;
+        upl_vec_push(&v, 10);
+        upl_vec_push(&v, 20);
+        upl_vec_push(&v, 30);
+        int64_t val = 0;
+        if (upl_vec_get(&v, 1, &val) != 0 || val != 20) return 5;
+        upl_vec_free(&v);
+
+        printf("[OK] FR=%d RU=%d ZH=%d JA=%d KO=%d\n",
+               sum_fr(2, 3), sum_ru(4, 5), sum_zh(6, 7), sum_ja(8, 9), sum_ko(10, 11));
+        printf("[OK] std/str, std/vec, std/log, std/cli + UTF-8 Multilang PASSED!\n");
+    }
+    retornar 0;
+}
+

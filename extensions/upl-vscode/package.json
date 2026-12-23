@@ -1,10 +1,18 @@
 {
     "name": "upl-lang",
     "displayName": "Universal Polyglot Layer (UPL)",
-    "description": "Soporte oficial de lenguaje para Universal Polyglot Layer (UPL): sintaxis bilingüe, módulos de sistemas, decoradores y compilador nativo UPLC.",
-    "version": "2.4.0",
+    "description": "Soporte de lenguaje para UPL+ v3.1: resaltado UTF-8 en 13 idiomas, snippets, cliente LSP (upl_lsp.exe) con diagnosticos en vivo y comandos UPLC.",
+    "version": "3.1.0",
     "publisher": "noxferion",
     "icon": "images/icon.png",
+    "main": "./extension.js",
+    "activationEvents": [
+        "onLanguage:upl",
+        "onCommand:upl.check",
+        "onCommand:upl.run",
+        "onCommand:upl.emitHeader",
+        "onCommand:upl.newProject"
+    ],
     "engines": {
         "vscode": "^1.75.0"
     },
@@ -16,7 +24,7 @@
         "systems programming",
         "native",
         "c99",
-        "nasm",
+        "lsp",
         "polyglot"
     ],
     "contributes": {
@@ -46,6 +54,27 @@
                 "language": "upl",
                 "path": "./snippets/upl.json"
             }
-        ]
+        ],
+        "commands": [
+            { "command": "upl.check", "title": "UPL+: Verificar archivo (uplc check)" },
+            { "command": "upl.run", "title": "UPL+: Compilar y ejecutar (uplc run)" },
+            { "command": "upl.emitHeader", "title": "UPL+: Emitir cabecera C/C++ (--emit-header)" },
+            { "command": "upl.newProject", "title": "UPL+: Nuevo proyecto (uplc new)" }
+        ],
+        "configuration": {
+            "title": "UPL+",
+            "properties": {
+                "upl.compilerPath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Ruta opcional a uplc.exe (por defecto usa bin/uplc.exe del workspace o UPL_HOME)."
+                },
+                "upl.lspPath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Ruta opcional a upl_lsp.exe (por defecto usa bin/upl_lsp.exe del workspace o UPL_HOME)."
+                }
+            }
+        }
     }
 }

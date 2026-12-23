@@ -1,0 +1,56 @@
+// ============================================================================
+// UPL+ Standard Library: std/str.upl — Safe C99 String Utilities (Zero Deps)
+// ============================================================================
+modulo std_str;
+
+incrustar "c" {
+#include <string.h>
+#include <ctype.h>
+
+static int upl_str_len(const char* s) {
+    return s ? (int)strlen(s) : 0;
+}
+
+static int upl_str_equals(const char* a, const char* b) {
+    if (!a || !b) return 0;
+    return strcmp(a, b) == 0 ? 1 : 0;
+}
+
+static int upl_str_starts_with(const char* s, const char* prefix) {
+    if (!s || !prefix) return 0;
+    size_t lp = strlen(prefix);
+    return strncmp(s, prefix, lp) == 0 ? 1 : 0;
+}
+
+static int upl_str_ends_with(const char* s, const char* suffix) {
+    if (!s || !suffix) return 0;
+    size_t ls = strlen(s), lsu = strlen(suffix);
+    if (lsu > ls) return 0;
+    return strcmp(s + (ls - lsu), suffix) == 0 ? 1 : 0;
+}
+
+static int upl_str_contains(const char* haystack, const char* needle) {
+    if (!haystack || !needle) return 0;
+    return strstr(haystack, needle) != NULL ? 1 : 0;
+}
+
+static int upl_str_count_char(const char* s, int ch) {
+    if (!s) return 0;
+    int count = 0;
+    for (const char* p = s; *p; ++p) {
+        if ((unsigned char)*p == (unsigned char)ch) count++;
+    }
+    return count;
+}
+
+static void upl_str_to_upper(char* buf) {
+    if (!buf) return;
+    for (char* p = buf; *p; ++p) *p = (char)toupper((unsigned char)*p);
+}
+
+static void upl_str_to_lower(char* buf) {
+    if (!buf) return;
+    for (char* p = buf; *p; ++p) *p = (char)tolower((unsigned char)*p);
+}
+}
+

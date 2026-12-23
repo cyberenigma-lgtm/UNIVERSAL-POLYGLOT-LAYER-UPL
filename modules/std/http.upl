@@ -1,0 +1,42 @@
+// ============================================================================
+// UPL+ Standard Library: std/http.upl — HTTP/1.1 Request & Response Helpers
+// ============================================================================
+modulo std_http;
+
+incrustar "c" {
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int upl_http_build_get(char* out, size_t out_cap, const char* host, const char* path) {
+    if (!out || out_cap == 0 || !host || !path) return -1;
+    int n = snprintf(out, out_cap,
+        "GET %s HTTP/1.1\r\n"
+        "Host: %s\r\n"
+        "User-Agent: UPL+/3.0\r\n"
+        "Connection: close\r\n\r\n",
+        path, host);
+    return (n > 0 && (size_t)n < out_cap) ? n : -1;
+}
+
+static int upl_http_build_response(char* out, size_t out_cap, int status, const char* reason, const char* content_type, const char* body) {
+    if (!out || out_cap == 0 || !reason || !content_type) return -1;
+    const char* b = body ? body : "";
+    size_t blen = strlen(b);
+    int n = snprintf(out, out_cap,
+        "HTTP/1.1 %d %s\r\n"
+        "Content-Type: %s\r\n"
+        "Content-Length: %zu\r\n"
+        "Connection: close\r\n\r\n%s",
+        status, reason, content_type, blen, b);
+    return (n > 0 && (size_t)n < out_cap) ? n : -1;
+}
+
+static int upl_http_parse_status(const char* raw_response) {
+    if (!raw_response || strncmp(raw_response, "HTTP/", 5) != 0) return -1;
+    const char* sp = strchr(raw_response, ' ');
+    if (!sp) return -1;
+    return atoi(sp + 1);
+}
+}
+

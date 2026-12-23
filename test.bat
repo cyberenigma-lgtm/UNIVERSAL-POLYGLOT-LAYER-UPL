@@ -11,7 +11,8 @@ gcc -O2 "%~dp0tests\test_lexer.c" "%~dp0compiler\lexer.c" -I "%~dp0compiler" -o 
 gcc -O2 "%~dp0tests\test_parser.c" "%~dp0compiler\upl_parser.c" "%~dp0compiler\lexer.c" "%~dp0compiler\upl_ast.c" "%~dp0compiler\upl_arena.c" -I "%~dp0compiler" -o "%~dp0bin\test_parser.exe"
 gcc -O2 "%~dp0tests\test_comp3.c" "%~dp0compiler\runtime\upl_comp3.c" -I "%~dp0compiler\runtime" -o "%~dp0bin\test_comp3.exe"
 if not exist "%~dp0bin\upl_supervisor.exe" gcc -O2 "%~dp0tools\upl_supervisor.c" -o "%~dp0bin\upl_supervisor.exe"
-gcc -O2 "%~dp0compiler\upl_arena.c" "%~dp0compiler\lexer.c" "%~dp0compiler\upl_ast.c" "%~dp0compiler\upl_parser.c" "%~dp0compiler\upl_codegen.c" "%~dp0compiler\runtime\upl_comp3.c" "%~dp0compiler\main.c" -I "%~dp0compiler" -I "%~dp0compiler\runtime" -o "%~dp0bin\uplc.exe"
+gcc -O2 "%~dp0compiler\upl_arena.c" "%~dp0compiler\lexer.c" "%~dp0compiler\upl_ast.c" "%~dp0compiler\upl_parser.c" "%~dp0compiler\upl_sema.c" "%~dp0compiler\upl_codegen.c" "%~dp0compiler\runtime\upl_comp3.c" "%~dp0compiler\main.c" -I "%~dp0compiler" -I "%~dp0compiler\runtime" -o "%~dp0bin\uplc.exe"
+gcc -O2 "%~dp0tools\upl_lsp.c" "%~dp0compiler\lexer.c" "%~dp0compiler\upl_arena.c" "%~dp0compiler\upl_ast.c" "%~dp0compiler\upl_parser.c" "%~dp0compiler\upl_sema.c" -I "%~dp0compiler" -o "%~dp0bin\upl_lsp.exe"
 if not exist "%~dp0bin\c2upl.exe" gcc -std=c99 -O2 "%~dp0tools\c2upl.c" -o "%~dp0bin\c2upl.exe"
 
 echo [1/8] Verificando Analizador Lexico Formal (Lexer)...
@@ -127,6 +128,16 @@ if %ERRORLEVEL% neq 0 (
 "%~dp0bin\uplc.exe" run "%~dp0tests\test_calculator_polyglot.upl"
 if %ERRORLEVEL% neq 0 (
     echo [ERROR] Fallo en prueba de Calculadora Poliglota Universal Multi-Lenguaje.
+    exit /b %ERRORLEVEL%
+)
+"%~dp0bin\uplc.exe" run "%~dp0tests\test_v300_multilang.upl"
+if %ERRORLEVEL% neq 0 (
+    echo [ERROR] Fallo en prueba v3.0.0 multilingue UTF-8 y modulos str/vec/log/cli.
+    exit /b %ERRORLEVEL%
+)
+"%~dp0bin\uplc.exe" run "%~dp0tests\test_v300_wave2.upl"
+if %ERRORLEVEL% neq 0 (
+    echo [ERROR] Fallo en prueba v3.0.0 AR/HI y modulos regex/http.
     exit /b %ERRORLEVEL%
 )
 "%~dp0bin\upl_pm.exe" lock

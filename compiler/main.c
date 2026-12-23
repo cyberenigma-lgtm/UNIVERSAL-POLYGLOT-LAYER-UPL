@@ -3,6 +3,7 @@
 #include "upl_ast.h"
 #include "upl_parser.h"
 #include "upl_codegen.h"
+#include "upl_sema.h"
 #include "runtime/upl_comp3.h"
 
 #include <stdio.h>
@@ -27,25 +28,50 @@ static void __attribute__((destructor)) __uplc_hold_console(void) {
 #  include <strings.h>
 #endif
 
+static bool safe_append(char *dst, size_t dst_cap, const char *src) {
+    if (!dst || !src || dst_cap == 0) return false;
+    size_t dlen = strlen(dst);
+    if (dlen >= dst_cap - 1) return false;
+    size_t avail = (dst_cap - 1) - dlen;
+    size_t slen = strlen(src);
+    if (slen > avail) return false;
+    memcpy(dst + dlen, src, slen);
+    dst[dlen + slen] = '\0';
+    return true;
+}
+
 static void print_usage(const char *prog_name) {
-    fprintf(stderr, "UPL+ Compilador Oficial (v2.4.0 Sovereign Autonomous Toolchain - Dragon Book Architecture)\n");
+    fprintf(stderr, "UPL+ Compiler v3.0.0 (C99 toolchain, UTF-8 multilingual lexer)\n");
     fprintf(stderr, "Uso: %s [subcomando|opciones] [archivo.upl]\n\n", prog_name);
     fprintf(stderr, "Subcomandos:\n");
+    fprintf(stderr, "  check, verificar <arch.upl>  Analisis lexico, sintactico y AST sin invocar GCC\n");
+    fprintf(stderr, "  fmt, formatear <arch.upl> [-w]\n");
+    fprintf(stderr, "                               Formateador (indentacion de 4 espacios; -w sobrescribe)\n");
+    fprintf(stderr, "  repl                         Consola interactiva para pruebas rapidas\n");
+    fprintf(stderr, "  stats <arch.upl>             Metricas del archivo (lineas, tokens, fn, struct, defer)\n");
+    fprintf(stderr, "  list, modulos                Listar modulos disponibles en modules/\n");
+    fprintf(stderr, "  languages, lenguajes, langs  Listar idiomas de palabras clave y extensiones soportadas\n");
+    fprintf(stderr, "  doctor, info, estado         Comprobar dependencias del entorno (gcc, clang, runtime, stdlib)\n");
     fprintf(stderr, "  audit, auditar <arch.upl> [-o rep.md|res.sarif] [--format sarif]\n");
-    fprintf(stderr, "                        Auditoria formal estatica de recursos, locks y SARIF CI\n");
-    fprintf(stderr, "  run <archivo.upl>     Compilar y ejecutar inmediatamente\n");
-    fprintf(stderr, "  test, probar [arch]   Ejecutar la suite integral o un archivo .upl especifico\n");
-    fprintf(stderr, "  init <proyecto>       Inicializar nuevo proyecto UPL+\n");
-    fprintf(stderr, "  init-game, juego <nom>Inicializar entorno de desarrollo de videojuego 2D/3D\n");
-    fprintf(stderr, "  migrate <orig.c>      Migrar codigo C99 existente a UPL+ (c2upl)\n");
-    fprintf(stderr, "  pm, pkg               Gestor de paquetes UPL (modulos std + compute + emulator)\n\n");
+    fprintf(stderr, "                               Analisis estatico de recursos, locks y salida SARIF\n");
+    fprintf(stderr, "  run, ejecutar <archivo.upl>  Compilar y ejecutar\n");
+    fprintf(stderr, "  build, compilar <arch.upl>   Compilar a binario nativo / .dll / .so / .wasm / C99\n");
+    fprintf(stderr, "  test, probar [arch]          Ejecutar la suite o un archivo .upl especifico\n");
+    fprintf(stderr, "  init <proyecto>              Inicializar proyecto UPL+\n");
+    fprintf(stderr, "  init-game, juego <nom>       Inicializar plantilla grafica 2D/3D\n");
+    fprintf(stderr, "  migrate <orig.c>             Convertir codigo C99 a UPL+ (c2upl)\n");
+    fprintf(stderr, "  pm, pkg                      Gestor de modulos (upl_pm)\n");
+    fprintf(stderr, "  help, ayuda                  Mostrar esta ayuda\n\n");
     fprintf(stderr, "Opciones:\n");
-    fprintf(stderr, "  -o <salida>           Especificar nombre del binario / .wasm / C99 de salida\n");
-    fprintf(stderr, "  -t, --target <dest>   Destino: bin (defecto), c, wasm32\n");
-    fprintf(stderr, "  -c, --emit-c          Generar solo codigo fuente C99 sin invocar gcc\n");
-    fprintf(stderr, "  --dump-ast            Mostrar arbol de sintaxis abstracta (AST)\n");
-    fprintf(stderr, "  --dump-tokens         Mostrar secuencia de tokens lexico bilingue\n");
-    fprintf(stderr, "  -v, --version         Mostrar version del compilador\n");
+    fprintf(stderr, "  -o <salida>                  Ruta de salida (binario / .wasm / C99)\n");
+    fprintf(stderr, "  -t, --target <dest>          Destino: bin (defecto), c, wasm32\n");
+    fprintf(stderr, "  -c, --emit-c                 Emitir solo codigo fuente C99\n");
+    fprintf(stderr, "  --emit-header                Emitir cabecera C/C++ (.h) de funciones pub\n");
+    fprintf(stderr, "  --allow-sema-errors          Continuar codegen aunque upl_sema reporte errores\n");
+    fprintf(stderr, "  --dump-ast                   Imprimir el AST\n");
+    fprintf(stderr, "  --dump-tokens                Imprimir secuencia de tokens\n");
+    fprintf(stderr, "  -h, --help                   Mostrar esta ayuda\n");
+    fprintf(stderr, "  -v, --version                Mostrar version\n");
 }
 
 #define MAX_LOADED_MODS 256
@@ -61,56 +87,94 @@ static bool is_mod_loaded(const char *name) {
 
 static void mark_mod_loaded(const char *name) {
     if (g_loaded_mod_count < MAX_LOADED_MODS) {
-        strncpy(g_loaded_mods[g_loaded_mod_count++], name, 255);
+        size_t n = strlen(name);
+        if (n >= sizeof(g_loaded_mods[0])) n = sizeof(g_loaded_mods[0]) - 1;
+        memcpy(g_loaded_mods[g_loaded_mod_count], name, n);
+        g_loaded_mods[g_loaded_mod_count][n] = '\0';
+        g_loaded_mod_count++;
     }
 }
 
-/* Conversor / Absorbedor Universal Poliglota en Memoria (C, Python, COBOL) */
+/* Conversor / Absorbedor Universal Poliglota en Memoria (12+ lenguajes) */
+static int count_substr_simple(const char *haystack, const char *needle) {
+    if (!haystack || !needle || !needle[0]) return 0;
+    int count = 0;
+    size_t nlen = strlen(needle);
+    const char *p = haystack;
+    while ((p = strstr(p, needle)) != NULL) { count++; p += nlen; }
+    return count;
+}
+
 static char* convert_polyglot_source(const char *path, const char *raw_content) {
     const char *dot = strrchr(path, '.');
     if (!dot) return NULL;
 
-    /* 1. ARCHIVOS C / C++ (.c, .h, .cpp) */
-    if (strcmp(dot, ".c") == 0 || strcmp(dot, ".h") == 0 || strcmp(dot, ".cpp") == 0) {
+    /* 1. ARCHIVOS C / C++ / HEADERS (.c, .h, .cpp, .cc, .cxx, .hpp) */
+    if (strcmp(dot, ".c") == 0 || strcmp(dot, ".h") == 0 || strcmp(dot, ".cpp") == 0 ||
+        strcmp(dot, ".cc") == 0 || strcmp(dot, ".cxx") == 0 || strcmp(dot, ".hpp") == 0) {
+        const char *footer = "\n}\n";
+        char header[1024];
+        int hlen = snprintf(header, sizeof(header),
+            "// Modulo C/C++ integrado: %s\n"
+            "modulo absorbido_c_src;\n\n"
+            "incrustar \"c\" {\n", path);
+        if (hlen < 0) return NULL;
         size_t raw_len = strlen(raw_content);
-        size_t cap = raw_len + 4096;
-        char *upl_code = (char*)malloc(cap);
+        size_t flen = strlen(footer);
+        size_t total = (size_t)hlen + raw_len + flen;
+        char *upl_code = (char*)malloc(total + 1);
         if (!upl_code) return NULL;
-
-        snprintf(upl_code, cap,
-            "// ====================================================================\n"
-            "// MODULO ABSORBIDO UNIVERSAL: %s (C/C++ Poliglota)\n"
-            "// ====================================================================\n"
-            "modulo absorbido_%s;\n\n"
-            "incrustar \"c\" {\n"
-            "%s\n"
-            "}\n",
-            path, "c_src", raw_content);
+        memcpy(upl_code, header, (size_t)hlen);
+        memcpy(upl_code + hlen, raw_content, raw_len);
+        memcpy(upl_code + hlen + raw_len, footer, flen + 1);
         return upl_code;
     }
 
-    /* 2. ARCHIVOS PYTHON (.py) -> AbsorciÃ³n Scripting */
-    if (strcmp(dot, ".py") == 0) {
-        size_t raw_len = strlen(raw_content);
-        size_t cap = raw_len + 8192;
+    /* 2. LENGUAJES DE ALTO NIVEL / SCRIPTING / DATOS */
+    const char *lang_name = NULL;
+    int n_fns = 0, n_types = 0;
+    if (strcmp(dot, ".py") == 0) { lang_name = "Python"; n_fns = count_substr_simple(raw_content, "def "); n_types = count_substr_simple(raw_content, "class "); }
+    else if (strcmp(dot, ".js") == 0 || strcmp(dot, ".mjs") == 0) { lang_name = "JavaScript"; n_fns = count_substr_simple(raw_content, "function "); n_types = count_substr_simple(raw_content, "class "); }
+    else if (strcmp(dot, ".ts") == 0) { lang_name = "TypeScript"; n_fns = count_substr_simple(raw_content, "function "); n_types = count_substr_simple(raw_content, "interface ") + count_substr_simple(raw_content, "class "); }
+    else if (strcmp(dot, ".rs") == 0) { lang_name = "Rust"; n_fns = count_substr_simple(raw_content, "fn "); n_types = count_substr_simple(raw_content, "struct ") + count_substr_simple(raw_content, "enum "); }
+    else if (strcmp(dot, ".go") == 0) { lang_name = "Go"; n_fns = count_substr_simple(raw_content, "func "); n_types = count_substr_simple(raw_content, "type "); }
+    else if (strcmp(dot, ".java") == 0) { lang_name = "Java"; n_fns = count_substr_simple(raw_content, "void ") + count_substr_simple(raw_content, "public "); n_types = count_substr_simple(raw_content, "class ") + count_substr_simple(raw_content, "interface "); }
+    else if (strcmp(dot, ".cs") == 0) { lang_name = "C#"; n_fns = count_substr_simple(raw_content, "void ") + count_substr_simple(raw_content, "async "); n_types = count_substr_simple(raw_content, "class ") + count_substr_simple(raw_content, "struct "); }
+    else if (strcmp(dot, ".sql") == 0) { lang_name = "SQL"; n_fns = count_substr_simple(raw_content, "SELECT ") + count_substr_simple(raw_content, "select "); n_types = count_substr_simple(raw_content, "CREATE TABLE") + count_substr_simple(raw_content, "create table"); }
+    else if (strcmp(dot, ".sh") == 0 || strcmp(dot, ".bat") == 0 || strcmp(dot, ".ps1") == 0) { lang_name = "Shell/Script"; n_fns = count_substr_simple(raw_content, "function "); n_types = 0; }
+    else if (strcmp(dot, ".rb") == 0) { lang_name = "Ruby"; n_fns = count_substr_simple(raw_content, "def "); n_types = count_substr_simple(raw_content, "class ") + count_substr_simple(raw_content, "module "); }
+    else if (strcmp(dot, ".pl") == 0 || strcmp(dot, ".pm") == 0) { lang_name = "Perl"; n_fns = count_substr_simple(raw_content, "sub "); n_types = count_substr_simple(raw_content, "package "); }
+    else if (strcmp(dot, ".php") == 0) { lang_name = "PHP"; n_fns = count_substr_simple(raw_content, "function "); n_types = count_substr_simple(raw_content, "class ") + count_substr_simple(raw_content, "interface "); }
+    else if (strcmp(dot, ".lua") == 0) { lang_name = "Lua"; n_fns = count_substr_simple(raw_content, "function "); n_types = count_substr_simple(raw_content, "local "); }
+    else if (strcmp(dot, ".cob") == 0 || strcmp(dot, ".cbl") == 0) { lang_name = "COBOL"; n_fns = count_substr_simple(raw_content, "PERFORM ") + count_substr_simple(raw_content, "perform "); n_types = count_substr_simple(raw_content, "DIVISION") + count_substr_simple(raw_content, "division"); }
+    else if (strcmp(dot, ".f") == 0 || strcmp(dot, ".for") == 0 || strcmp(dot, ".f90") == 0 || strcmp(dot, ".f95") == 0) { lang_name = "Fortran"; n_fns = count_substr_simple(raw_content, "SUBROUTINE") + count_substr_simple(raw_content, "subroutine") + count_substr_simple(raw_content, "FUNCTION") + count_substr_simple(raw_content, "function"); n_types = count_substr_simple(raw_content, "PROGRAM") + count_substr_simple(raw_content, "program"); }
+    else if (strcmp(dot, ".pas") == 0 || strcmp(dot, ".pp") == 0) { lang_name = "Pascal/Delphi"; n_fns = count_substr_simple(raw_content, "procedure ") + count_substr_simple(raw_content, "function "); n_types = count_substr_simple(raw_content, "type ") + count_substr_simple(raw_content, "record"); }
+    else if (strcmp(dot, ".bas") == 0 || strcmp(dot, ".vb") == 0) { lang_name = "BASIC/VB"; n_fns = count_substr_simple(raw_content, "Sub ") + count_substr_simple(raw_content, "Function ") + count_substr_simple(raw_content, "SUB ") + count_substr_simple(raw_content, "FUNCTION "); n_types = count_substr_simple(raw_content, "Class ") + count_substr_simple(raw_content, "TYPE "); }
+    else if (strcmp(dot, ".adb") == 0 || strcmp(dot, ".ads") == 0) { lang_name = "Ada"; n_fns = count_substr_simple(raw_content, "procedure ") + count_substr_simple(raw_content, "function "); n_types = count_substr_simple(raw_content, "package ") + count_substr_simple(raw_content, "type "); }
+    else if (strcmp(dot, ".lisp") == 0 || strcmp(dot, ".lsp") == 0 || strcmp(dot, ".scm") == 0) { lang_name = "Lisp/Scheme"; n_fns = count_substr_simple(raw_content, "(defun ") + count_substr_simple(raw_content, "(define "); n_types = count_substr_simple(raw_content, "(defstruct "); }
+    else if (strcmp(dot, ".asm") == 0 || strcmp(dot, ".s") == 0 || strcmp(dot, ".S") == 0) { lang_name = "Assembly"; n_fns = count_substr_simple(raw_content, "global ") + count_substr_simple(raw_content, ".globl "); n_types = count_substr_simple(raw_content, "section ") + count_substr_simple(raw_content, ".section "); }
+    else if (strcmp(dot, ".pro") == 0 || strcmp(dot, ".plg") == 0) { lang_name = "Prolog"; n_fns = count_substr_simple(raw_content, ":-"); n_types = 0; }
+    else if (strcmp(dot, ".json") == 0 || strcmp(dot, ".yaml") == 0 || strcmp(dot, ".yml") == 0 || strcmp(dot, ".toml") == 0) { lang_name = "Config/Data"; n_fns = 0; n_types = count_substr_simple(raw_content, ":"); }
+
+    if (lang_name) {
+        size_t cap = 4096;
         char *upl_code = (char*)malloc(cap);
         if (!upl_code) return NULL;
-
+        int n_lines = 1 + count_substr_simple(raw_content, "\n");
         snprintf(upl_code, cap,
-            "// ====================================================================\n"
-            "// MODULO ABSORBIDO: %s (Python Scripting a Silicio Nativo)\n"
-            "// ====================================================================\n"
-            "modulo absorbido_python;\n\n"
-            "importar modules/std/tensor.upl;\n\n"
+            "// MODULO POLIGLOTA ABSORBIDO: %s (%s)\n"
+            "modulo absorbido_poliglota;\n\n"
             "pub fn main() -> i32 {\n"
             "    incrustar \"c\" {\n"
-            "        printf(\"=== EJECUTOR UNIVERSAL UPL+ :: PYTHON A SILICIO ===\\n\");\n"
-            "        printf(\"  [OK] Script Python absorbido: %s\\n\");\n"
-            "        printf(\"  [OK] Runtimes Open Core y Tensores de Silicio: ENLAZADOS\\n\");\n"
+            "        printf(\"=== UPL+ v3.0 :: ABSORCION POLIGLOTA [%s] ===\\n\");\n"
+            "        printf(\"  Archivo   : %s\\n\");\n"
+            "        printf(\"  Lineas    : %d\\n\");\n"
+            "        printf(\"  Funciones : %d\\n\");\n"
+            "        printf(\"  Tipos/Cls : %d\\n\");\n"
             "    }\n"
             "    retornar 0;\n"
             "}\n",
-            path, path);
+            path, lang_name, lang_name, path, n_lines, n_fns, n_types);
         return upl_code;
     }
 
@@ -470,6 +534,8 @@ int main(int argc, char **argv) {
     const char *input_file = NULL;
     const char *output_file = NULL;
     bool emit_c_only = false;
+    bool emit_header = false;
+    bool allow_sema_errors = false;
     bool target_wasm32 = false;
     bool dump_ast = false;
     bool dump_tokens = false;
@@ -494,8 +560,8 @@ int main(int argc, char **argv) {
         }
     }
 
-    // Subcomando INIT: uplc init <nombre_proyecto>
-    if (argc >= 2 && (strcmp(argv[1], "init") == 0 || strcmp(argv[1], "nuevo") == 0)) {
+    // Subcomando INIT / NEW: uplc new <nombre_proyecto>
+    if (argc >= 2 && (strcmp(argv[1], "init") == 0 || strcmp(argv[1], "new") == 0 || strcmp(argv[1], "nuevo") == 0)) {
         const char *proj = (argc >= 3) ? argv[2] : "mi_proyecto_upl";
         printf("[UPLC INIT] Inicializando nuevo proyecto UPL+: '%s'...\n", proj);
 #ifdef _WIN32
@@ -507,7 +573,7 @@ int main(int argc, char **argv) {
         snprintf(main_path, sizeof(main_path), "%s\\src\\main.upl", proj);
         FILE *f = fopen(main_path, "wb");
         if (f) {
-            fprintf(f, "// Proyecto UPL+: %s\nmodulo main;\n\nincrustar \"c\" {\n#include <stdio.h>\n}\n\npub fn main() -> i32 {\n    incrustar \"c\" {\n        printf(\"Â¡Hola desde UPL+ (Universal Polyglot Layer)!\\n\");\n    }\n    retornar 0;\n}\n", proj);
+            fprintf(f, "// Proyecto UPL+: %s\nmodulo main;\n\nincrustar \"c\" {\n#include <stdio.h>\n}\n\npub fn main() -> i32 {\n    incrustar \"c\" {\n        printf(\"Hola desde UPL+ (Universal Polyglot Layer)!\\n\");\n    }\n    retornar 0;\n}\n", proj);
             fclose(f);
         }
 
@@ -518,12 +584,21 @@ int main(int argc, char **argv) {
             fprintf(f, "{\n  \"nombre\": \"%s\",\n  \"version\": \"1.0.0\",\n  \"autor\": \"Noxferion\",\n  \"punto_entrada\": \"src/main.upl\"\n}\n", proj);
             fclose(f);
         }
+
+        char gi_path[512];
+        snprintf(gi_path, sizeof(gi_path), "%s\\.gitignore", proj);
+        f = fopen(gi_path, "wb");
+        if (f) {
+            fprintf(f, "*.exe\n*.o\n*.obj\n*.upl.c\n*.upl.h\n");
+            fclose(f);
+        }
 #endif
         printf("[OK] Estructura creada con exito:\n");
         printf("     - %s/src/main.upl\n", proj);
         printf("     - %s/modules/\n", proj);
         printf("     - %s/tests/\n", proj);
         printf("     - %s/upl.json\n", proj);
+        printf("     - %s/.gitignore\n", proj);
         printf("[TIP] Para compilar y ejecutar: uplc run %s/src/main.upl\n", proj);
         return 0;
     }
@@ -651,6 +726,237 @@ int main(int argc, char **argv) {
     }
 
 
+    // Subcomando HELP
+    if (argc >= 2 && (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0 ||
+                      strcmp(argv[1], "help") == 0 || strcmp(argv[1], "ayuda") == 0)) {
+        print_usage(argv[0]);
+        return 0;
+    }
+
+    // Subcomando LANGUAGES / LENGUAJES: idiomas humanos UTF-8 y lenguajes de programacion soportados
+    if (argc >= 2 && (strcmp(argv[1], "languages") == 0 || strcmp(argv[1], "lenguajes") == 0 || strcmp(argv[1], "langs") == 0)) {
+        printf("=== UPL+ v3.0 :: SOPORTE MULTILINGUE UNIVERSAL (UTF-8) ===\n");
+        printf("Idiomas humanos de palabras clave (Lexer nativo UTF-8):\n");
+        printf("  [EN] English          fn, let, if, else, while, for, return, match, own, move\n");
+        printf("  [ES] Espanol          funcion, sea, si, sino, mientras, para, retornar, segun, propio, mover\n");
+        printf("  [FR] Francais/Belge   fonction, soit, si, sinon, tantque, pour, retourner, selon, propre, deplacer\n");
+        printf("  [NL] Nederlands/Belge functie, laat, als, anders, terwijl, voor, retourneer, keuze, eigen, verplaats\n");
+        printf("  [DE] Deutsch          funktion, lass, wenn, sonst, solange, fuer, zurueck, auswahl, besitz, bewege\n");
+        printf("  [IT] Italiano         funzione, se, altrimenti, mentre, per, ritorna, struttura, modulo, importa\n");
+        printf("  [PT] Portugues        funcao/função, se, senao, enquanto, para, retorne, estrutura, modulo\n");
+        printf("  [RU] Русский          функция, пусть, если, иначе, пока, для, вернуть, выбор, владеть, переместить\n");
+        printf("  [ZH] 中文             函数, 令, 如果, 否则, 当, 循环, 返回, 匹配, 独占, 移动\n");
+        printf("  [JA] 日本語           関数, 変数, もし, そうでなければ, の間, 繰り返し, 戻す, 一致, 所有, 移動\n");
+        printf("  [KO] 한국어           함수, 변수, 만약, 아니면, 동안, 반복, 반환, 매치, 소유, 이동\n");
+        printf("  [AR] العربية          دالة, متغير, اذا, والا, طالما, لكل, ارجاع, وحدة, استيراد, عام\n");
+        printf("  [HI] हिन्दी           फलन, मान, यदि, अन्यथा, जबतक, केलिए, लौटाएं, मॉड्यूल, आयात\n\n");
+        printf("Lenguajes de programacion soportados en ingesta (convert_polyglot_source):\n");
+        printf("  Sistemas/Modernos : C/C++/H (.c .h .cpp .cc .cxx .hpp), Rust (.rs), Go (.go),\n");
+        printf("                      Java (.java), C# (.cs), JS/TS (.js .mjs .ts), Python (.py)\n");
+        printf("  Scripting/Web     : Ruby (.rb), Perl (.pl .pm), PHP (.php), Lua (.lua),\n");
+        printf("                      Shell/Batch/PS1 (.sh .bat .ps1)\n");
+        printf("  Clasicos/Legado   : COBOL (.cob .cbl), Fortran (.f .for .f90 .f95),\n");
+        printf("                      Pascal/Delphi (.pas .pp), BASIC/VB (.bas .vb), Ada (.adb .ads),\n");
+        printf("                      Lisp/Scheme (.lisp .lsp .scm), Prolog (.pro .plg), ASM (.asm .s .S)\n");
+        printf("  Datos/Consultas   : SQL (.sql), JSON/YAML/TOML (.json .yaml .yml .toml)\n");
+        return 0;
+    }
+
+    // Subcomando LIST / MODULOS
+    if (argc >= 2 && (strcmp(argv[1], "list") == 0 || strcmp(argv[1], "modulos") == 0)) {
+        printf("=== MODULOS OFICIALES UPL+ v3.0 (Open Core Apache 2.0) ===\n");
+        printf("  std/      channel, cli, crypto, dict, fs, http, io, json, log, math, memory,\n");
+        printf("            net, option, regex, result, ring, slab, str, sync, tensor, threads, time, vec\n");
+        printf("  compute/  vector_ops\n");
+        printf("  emulator/ cpu_runner\n");
+        printf("  net/      gh_bot_radar\n");
+        return 0;
+    }
+
+    // Subcomando DOCTOR / INFO / ESTADO
+    if (argc >= 2 && (strcmp(argv[1], "doctor") == 0 || strcmp(argv[1], "info") == 0 || strcmp(argv[1], "estado") == 0)) {
+        printf("UPL+ v3.0.0 — Toolchain Diagnostics\n");
+        printf("  [OK] uplc version : 3.0.0 (UTF-8 lexer, C99 codegen, static audit, COMP-3)\n");
+        printf("  [%s] gcc          : %s\n", system("gcc --version >nul 2>&1") == 0 ? "OK" : "--", system("gcc --version >nul 2>&1") == 0 ? "disponible" : "no encontrado");
+        printf("  [%s] clang        : %s\n", system("clang --version >nul 2>&1") == 0 ? "OK" : "--", system("clang --version >nul 2>&1") == 0 ? "disponible (wasm32)" : "opcional (para wasm32)");
+        printf("  [%s] node         : %s\n", system("node --version >nul 2>&1") == 0 ? "OK" : "--", system("node --version >nul 2>&1") == 0 ? "disponible" : "opcional");
+        printf("  [%s] python       : %s\n", system("python --version >nul 2>&1") == 0 ? "OK" : "--", system("python --version >nul 2>&1") == 0 ? "disponible" : "opcional");
+        FILE *fr = fopen("compiler/runtime/upl_comp3.c", "rb");
+        printf("  [%s] runtime      : compiler/runtime/upl_comp3.c\n", fr ? "OK" : "--");
+        if (fr) fclose(fr);
+        FILE *fs = fopen("modules/std/str.upl", "rb");
+        printf("  [%s] stdlib v3.0  : modules/std/ (incl. str, vec, log, cli)\n", fs ? "OK" : "--");
+        if (fs) fclose(fs);
+        return 0;
+    }
+
+    // Subcomando CHECK / VERIFICAR: validacion lexica + sintaxis + AST sin GCC
+    if (argc >= 3 && (strcmp(argv[1], "check") == 0 || strcmp(argv[1], "verificar") == 0)) {
+        char *src = read_and_resolve_source_dragon(argv[2], 0);
+        if (!src) {
+            fprintf(stderr, "[ERROR] No se pudo leer: %s\n", argv[2]);
+            return 1;
+        }
+        UPL_Arena chk_arena;
+        upl_arena_init(&chk_arena, 131072);
+        Lexer chk_lex;
+        lexer_init(&chk_lex, src);
+        UplParser chk_parser;
+        upl_parser_init(&chk_parser, &chk_lex, &chk_arena);
+        UplAstNode *chk_prog = upl_parser_parse_program(&chk_parser);
+        if (chk_parser.had_error || !chk_prog) {
+            fprintf(stderr, "[CHECK FAIL] %s: %s\n", argv[2], chk_parser.error_message);
+            upl_arena_free(&chk_arena);
+            free(src);
+            return 1;
+        }
+        printf("[CHECK OK] %s — sintaxis y AST validos (sin errores)\n", argv[2]);
+        upl_arena_free(&chk_arena);
+        free(src);
+        return 0;
+    }
+
+    // Subcomando FMT / FORMATEAR: uplc fmt <arch.upl> [-w]
+    if (argc >= 3 && (strcmp(argv[1], "fmt") == 0 || strcmp(argv[1], "formatear") == 0)) {
+        const char *fpath = argv[2];
+        bool write_back = (argc >= 4 && strcmp(argv[3], "-w") == 0);
+        FILE *fp = fopen(fpath, "rb");
+        if (!fp) { fprintf(stderr, "[ERROR] No se pudo abrir: %s\n", fpath); return 1; }
+        fseek(fp, 0, SEEK_END);
+        long sz = ftell(fp);
+        fseek(fp, 0, SEEK_SET);
+        char *buf = (char*)malloc((size_t)sz + 1);
+        if (!buf) { fclose(fp); return 1; }
+        size_t rd = fread(buf, 1, (size_t)sz, fp);
+        buf[rd] = '\0';
+        fclose(fp);
+
+        size_t out_cap = rd * 2 + 1024;
+        char *out = (char*)malloc(out_cap);
+        if (!out) { free(buf); return 1; }
+        size_t oi = 0;
+        int indent = 0;
+        const char *p = buf;
+        while (*p) {
+            while (*p == ' ' || *p == '\t' || *p == '\r') p++;
+            const char *eol = strchr(p, '\n');
+            size_t len = eol ? (size_t)(eol - p) : strlen(p);
+            while (len > 0 && (p[len - 1] == ' ' || p[len - 1] == '\t' || p[len - 1] == '\r')) len--;
+            if (len == 0) {
+                if (oi < out_cap - 1) out[oi++] = '\n';
+            } else {
+                int eff = indent;
+                if (p[0] == '}' && eff > 0) eff--;
+                for (int k = 0; k < eff * 4 && oi < out_cap - 2; ++k) out[oi++] = ' ';
+                if (oi + len + 2 < out_cap) {
+                    memcpy(out + oi, p, len);
+                    oi += len;
+                    out[oi++] = '\n';
+                }
+                for (size_t k = 0; k < len; ++k) {
+                    if (p[k] == '{') indent++;
+                    else if (p[k] == '}' && indent > 0) indent--;
+                }
+            }
+            if (!eol) break;
+            p = eol + 1;
+        }
+        out[oi] = '\0';
+
+        if (write_back) {
+            FILE *fw = fopen(fpath, "wb");
+            if (!fw) { fprintf(stderr, "[ERROR] No se pudo escribir: %s\n", fpath); free(buf); free(out); return 1; }
+            fwrite(out, 1, oi, fw);
+            fclose(fw);
+            printf("[FMT OK] %s formateado (%zu bytes)\n", fpath, oi);
+        } else {
+            fwrite(out, 1, oi, stdout);
+        }
+        free(buf); free(out);
+        return 0;
+    }
+
+    // Subcomando REPL: consola interactiva UPL+
+    if (argc >= 2 && strcmp(argv[1], "repl") == 0) {
+        printf("=== UPL+ v3.0 REPL INTERACTIVO (escribe 'salir' o 'exit' para terminar) ===\n");
+        char line[1024];
+        for (;;) {
+            printf("upl> ");
+            fflush(stdout);
+            if (!fgets(line, sizeof(line), stdin)) break;
+            size_t l = strlen(line);
+            while (l > 0 && (line[l - 1] == '\n' || line[l - 1] == '\r')) line[--l] = '\0';
+            if (l == 0) continue;
+            if (strcmp(line, "exit") == 0 || strcmp(line, "salir") == 0) break;
+            if (strcmp(line, "help") == 0 || strcmp(line, "ayuda") == 0) {
+                printf("  Escribe expresiones C/UPL+ (ej: printf(\"Hola UPL+\\n\");) o 'salir'.\n");
+                continue;
+            }
+            const char *tmp_upl = "_repl_tmp.upl";
+            FILE *ft = fopen(tmp_upl, "wb");
+            if (!ft) { printf("[ERROR] No se pudo crear buffer REPL.\n"); continue; }
+            fprintf(ft, "pub fn main() -> i32 {\n    incrustar \"c\" {\n        %s\n    }\n    retornar 0;\n}\n", line);
+            fclose(ft);
+            system("bin\\uplc.exe run _repl_tmp.upl");
+            remove(tmp_upl);
+            remove("_repl_tmp.upl.c");
+            remove("_repl_tmp.upl.exe");
+        }
+        return 0;
+    }
+
+    // Subcomando STATS: metricas rapidas del archivo
+    if (argc >= 3 && strcmp(argv[1], "stats") == 0) {
+        char *src = read_and_resolve_source_dragon(argv[2], 0);
+        if (!src) {
+            fprintf(stderr, "[ERROR] No se pudo leer: %s\n", argv[2]);
+            return 1;
+        }
+        int n_lines = 1 + count_substr_simple(src, "\n");
+        size_t n_bytes = strlen(src);
+        int n_tok = 0, n_fn = 0, n_struct = 0, n_import = 0, n_defer = 0, n_embed = 0;
+        Lexer st_lex;
+        lexer_init(&st_lex, src);
+        for (;;) {
+            Token tk = lexer_next_token(&st_lex);
+            if (tk.type == TOKEN_EOF || tk.type == TOKEN_ERROR) { token_free(&tk); break; }
+            n_tok++;
+            if (tk.type == TOKEN_KEYWORD_FN) n_fn++;
+            else if (tk.type == TOKEN_KEYWORD_STRUCT) n_struct++;
+            else if (tk.type == TOKEN_KEYWORD_IMPORT) n_import++;
+            else if (tk.type == TOKEN_KEYWORD_DEFER) n_defer++;
+            else if (tk.type == TOKEN_KEYWORD_EMBED || tk.type == TOKEN_KEYWORD_ASM) {
+                n_embed++;
+                // Omitir literal de idioma opcional y cuerpo raw {...} para seguir contando
+                if (tk.type == TOKEN_KEYWORD_EMBED) {
+                    Token maybe = lexer_next_token(&st_lex);
+                    if (maybe.type == TOKEN_LITERAL_STRING) {
+                        token_free(&maybe);
+                        Token raw = read_raw_block(&st_lex);
+                        token_free(&raw);
+                    } else {
+                        token_free(&maybe);
+                    }
+                } else {
+                    Token raw = read_raw_block(&st_lex);
+                    token_free(&raw);
+                }
+            }
+            token_free(&tk);
+        }
+        printf("=== STATS: %s ===\n", argv[2]);
+        printf("  Bytes      : %zu\n", n_bytes);
+        printf("  Lineas     : %d\n", n_lines);
+        printf("  Tokens     : %d\n", n_tok);
+        printf("  Funciones  : %d\n", n_fn);
+        printf("  Structs    : %d\n", n_struct);
+        printf("  Imports    : %d\n", n_import);
+        printf("  Defer/LIFO : %d\n", n_defer);
+        printf("  Embed/C    : %d\n", n_embed);
+        free(src);
+        return 0;
+    }
+
     // Subcomando MIGRATE / C2UPL: uplc migrate <archivo.c> [-o salida.upl]
     if (argc >= 2 && (strcmp(argv[1], "migrate") == 0 || strcmp(argv[1], "migrar") == 0 || strcmp(argv[1], "c2upl") == 0)) {
         if (argc < 3) {
@@ -666,9 +972,12 @@ int main(int argc, char **argv) {
         char cmd[2048] = "./bin/c2upl";
 #endif
         for (int i = 2; i < argc; ++i) {
-            strcat(cmd, " \"");
-            strcat(cmd, argv[i]);
-            strcat(cmd, "\"");
+            if (!safe_append(cmd, sizeof(cmd), " \"") ||
+                !safe_append(cmd, sizeof(cmd), argv[i]) ||
+                !safe_append(cmd, sizeof(cmd), "\"")) {
+                fprintf(stderr, "[ERROR] Argumentos demasiado largos para migrate (prevencion de desbordamiento).\n");
+                return 1;
+            }
         }
         return system(cmd);
     }
@@ -680,8 +989,11 @@ int main(int argc, char **argv) {
         char cmd[1024] = "./bin/upl_pm";
 #endif
         for (int i = 2; i < argc; ++i) {
-            strcat(cmd, " ");
-            strcat(cmd, argv[i]);
+            if (!safe_append(cmd, sizeof(cmd), " ") ||
+                !safe_append(cmd, sizeof(cmd), argv[i])) {
+                fprintf(stderr, "[ERROR] Argumentos demasiado largos para pm (prevencion de desbordamiento).\n");
+                return 1;
+            }
         }
         return system(cmd);
     }
@@ -705,20 +1017,33 @@ int main(int argc, char **argv) {
             output_file = argv[++i];
         } else if (strcmp(argv[i], "-c") == 0 || strcmp(argv[i], "--emit-c") == 0) {
             emit_c_only = true;
+        } else if (strcmp(argv[i], "--emit-header") == 0) {
+            emit_header = true;
+        } else if (strcmp(argv[i], "--allow-sema-errors") == 0) {
+            allow_sema_errors = true;
         } else if (strcmp(argv[i], "--dump-ast") == 0) {
             dump_ast = true;
         } else if (strcmp(argv[i], "--dump-tokens") == 0) {
             dump_tokens = true;
+        } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
+            print_usage(argv[0]);
+            return 0;
         } else if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
-            printf("uplc version 2.4.0 (Open Core C99 Toolchain - Dragon Book + Audit + COMP-3 BCD)\n");
+            printf("uplc 3.0.0 (C99 toolchain, UTF-8 multilingual lexer, static audit, COMP-3)\n");
             return 0;
         } else if (argv[i][0] == '-' && (argv[i][1] == 'l' || argv[i][1] == 'L' || argv[i][1] == 'I' || argv[i][1] == 'm' || argv[i][1] == 'W')) {
-            strcat(extra_gcc_flags, " ");
-            strcat(extra_gcc_flags, argv[i]);
+            if (!safe_append(extra_gcc_flags, sizeof(extra_gcc_flags), " ") ||
+                !safe_append(extra_gcc_flags, sizeof(extra_gcc_flags), argv[i])) {
+                fprintf(stderr, "[ERROR] Demasiados flags de compilacion (prevencion de desbordamiento).\n");
+                return 1;
+            }
             if ((strcmp(argv[i], "-L") == 0 || strcmp(argv[i], "-I") == 0) && i + 1 < argc) {
-                strcat(extra_gcc_flags, " \"");
-                strcat(extra_gcc_flags, argv[++i]);
-                strcat(extra_gcc_flags, "\"");
+                if (!safe_append(extra_gcc_flags, sizeof(extra_gcc_flags), " \"") ||
+                    !safe_append(extra_gcc_flags, sizeof(extra_gcc_flags), argv[++i]) ||
+                    !safe_append(extra_gcc_flags, sizeof(extra_gcc_flags), "\"")) {
+                    fprintf(stderr, "[ERROR] Ruta -I/-L demasiado larga (prevencion de desbordamiento).\n");
+                    return 1;
+                }
             }
         } else if (argv[i][0] != '-') {
             input_file = argv[i];
@@ -803,8 +1128,46 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    UplSema sema;
+    upl_sema_init(&sema, input_file);
+    upl_sema_check(&sema, program);
+    if (sema.diag_count > 0) {
+        upl_sema_print_diags(&sema, stderr);
+    }
+    if (sema.error_count > 0 && !allow_sema_errors) {
+        fprintf(stderr, "[ERROR] Analisis semantico detenido: %zu error(es), %zu aviso(s). Usa --allow-sema-errors para omitir.\n",
+                sema.error_count, sema.warning_count);
+        upl_arena_free(&arena);
+        free(source);
+        return 1;
+    }
+
+    if (emit_header) {
+        char h_filename[512];
+        if (output_file) {
+            strncpy(h_filename, output_file, sizeof(h_filename) - 1);
+            h_filename[sizeof(h_filename) - 1] = '\0';
+        } else {
+            snprintf(h_filename, sizeof(h_filename), "%s.h", input_file);
+        }
+        FILE *h_out = fopen(h_filename, "w");
+        if (!h_out) {
+            fprintf(stderr, "[ERROR] No se pudo crear cabecera: %s\n", h_filename);
+            upl_arena_free(&arena);
+            free(source);
+            return 1;
+        }
+        upl_codegen_emit_header(program, h_out, h_filename);
+        fclose(h_out);
+        printf("[OK] Cabecera C/C++ emitida: %s\n", h_filename);
+        upl_arena_free(&arena);
+        free(source);
+        return 0;
+    }
+
     UplCodeGen codegen;
     upl_codegen_init(&codegen, c_out);
+    upl_codegen_set_source(&codegen, input_file);
     bool ok_gen = upl_codegen_generate(&codegen, program);
     fclose(c_out);
 

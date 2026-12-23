@@ -1,0 +1,36 @@
+// ============================================================================
+// TEST WAVE 2 UPL+ v3.0 (AR + HI + std/regex + std/http)
+// ============================================================================
+importar modules/std/regex.upl;
+importar modules/std/http.upl;
+
+// Funcion en ARABE (العربية)
+دالة mul_ar(a: i32, b: i32) -> i32 {
+    ارجاع a * b;
+}
+
+// Funcion en HINDI (हिन्दी)
+फलन sub_hi(a: i32, b: i32) -> i32 {
+    लौटाएं a - b;
+}
+
+pub fn main() -> i32 {
+    incrustar "c" {
+        // std/regex
+        if (!upl_regex_match("upl_*_v\\d", "upl_core_v3")) return 1;
+        if (!upl_regex_match("user_\\w?", "user_a9")) return 2;
+        if (upl_regex_match("abc", "xyz")) return 3;
+
+        // std/http
+        char req[512];
+        if (upl_http_build_get(req, sizeof(req), "neuro-os.es", "/api/radio-status") <= 0) return 4;
+        char resp[512];
+        if (upl_http_build_response(resp, sizeof(resp), 200, "OK", "text/plain", "UPL+ v3.0") <= 0) return 5;
+        if (upl_http_parse_status(resp) != 200) return 6;
+
+        printf("[OK] AR=%d HI=%d\n", mul_ar(6, 7), sub_hi(50, 8));
+        printf("[OK] std/regex + std/http + AR/HI Multilang PASSED!\n");
+    }
+    retornar 0;
+}
+
