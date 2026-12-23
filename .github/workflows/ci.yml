@@ -22,7 +22,8 @@ jobs:
     - name: Compile UPLC, UPL PM, UPL MCP & C2UPL
       run: |
         if (!(Test-Path bin)) { New-Item -ItemType Directory bin }
-        gcc -O2 compiler/upl_arena.c compiler/lexer.c compiler/upl_ast.c compiler/upl_parser.c compiler/upl_codegen.c compiler/runtime/upl_comp3.c compiler/main.c -I compiler -I compiler/runtime -o bin/uplc.exe
+        gcc -O2 compiler/upl_arena.c compiler/lexer.c compiler/upl_ast.c compiler/upl_parser.c compiler/upl_sema.c compiler/upl_codegen.c compiler/runtime/upl_comp3.c compiler/main.c -I compiler -I compiler/runtime -o bin/uplc.exe
+        gcc -O2 tools/upl_lsp.c compiler/lexer.c compiler/upl_arena.c compiler/upl_ast.c compiler/upl_parser.c compiler/upl_sema.c -I compiler -o bin/upl_lsp.exe
         gcc -O2 tools/upl_pm.c -o bin/upl_pm.exe
         gcc -O2 tools/upl_mcp_server.c -o bin/upl_mcp.exe
         gcc -std=c99 -O2 tools/c2upl.c -o bin/c2upl.exe
@@ -65,7 +66,8 @@ jobs:
     - name: Compile UPLC, UPL PM, UPL MCP & C2UPL (POSIX)
       run: |
         mkdir -p bin
-        gcc -O2 compiler/upl_arena.c compiler/lexer.c compiler/upl_ast.c compiler/upl_parser.c compiler/upl_codegen.c compiler/runtime/upl_comp3.c compiler/main.c -I compiler -I compiler/runtime -o bin/uplc
+        gcc -O2 compiler/upl_arena.c compiler/lexer.c compiler/upl_ast.c compiler/upl_parser.c compiler/upl_sema.c compiler/upl_codegen.c compiler/runtime/upl_comp3.c compiler/main.c -I compiler -I compiler/runtime -o bin/uplc
+        gcc -O2 tools/upl_lsp.c compiler/lexer.c compiler/upl_arena.c compiler/upl_ast.c compiler/upl_parser.c compiler/upl_sema.c -I compiler -o bin/upl_lsp
         gcc -O2 tools/upl_pm.c -o bin/upl_pm
         gcc -O2 tools/upl_mcp_server.c -o bin/upl_mcp
         gcc -std=c99 -O2 tools/c2upl.c -o bin/c2upl
@@ -82,7 +84,7 @@ jobs:
 
     - name: Package Linux x64 Toolchain Artifact
       run: |
-        tar -czf bin/uplc-linux-x64.tar.gz -C bin uplc upl_pm upl_mcp c2upl
+        tar -czf bin/uplc-linux-x64.tar.gz -C bin uplc upl_lsp upl_pm upl_mcp c2upl
 
     - name: Upload Linux x64 Artifact
       uses: actions/upload-artifact@v4
