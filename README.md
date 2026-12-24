@@ -7,6 +7,7 @@
 **Author:** José Manuel Moreno (*Noxferion*) · **Version:** `3.0.0` (active hardening on `3.1-dev`)
 
 [![CI Native Tests](https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/actions/workflows/ci.yml)
+[![Interactive Playground](https://img.shields.io/badge/Playground-Try%20in%20Browser-0284c7.svg)](docs/playground/index.html)
 [![Release: v3.0.0](https://img.shields.io/badge/Release-v3.0.0-blue.svg)](https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/releases/tag/v3.0.0)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![ASan/UBSan/LSan](https://img.shields.io/badge/Sanitizers-ASan%20%2B%20UBSan%20%2B%20LSan-brightgreen.svg)](.github/workflows/ci.yml)

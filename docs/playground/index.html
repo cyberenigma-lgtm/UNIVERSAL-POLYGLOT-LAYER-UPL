@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>UPL+ Interactive Playground — Multilingual Systems Language to C99</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --panel: #0e1626;
+    --border: #1f3354;
+    --accent: #38bdf8;
+    --ok: #34d399;
+    --err: #f87171;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh;
+    display: flex; flex-direction: column;
+  }
+  header {
+    padding: 14px 20px; border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    background: #0a101d;
+  }
+  header h1 { margin: 0; font-size: 16px; font-weight: 700; color: var(--accent); }
+  header span { font-size: 12px; color: var(--muted); }
+  .toolbar {
+    padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    border-bottom: 1px solid var(--border); background: #090f1a;
+  }
+  button {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary {
+    background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600;
+  }
+  label.chk { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-left: auto; }
+  main {
+    flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 20px;
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .pane {
+    display: flex; flex-direction: column; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 8px; overflow: hidden; min-height: 360px;
+  }
+  .pane-title {
+    padding: 8px 12px; font-size: 12px; font-weight: 600; color: var(--muted);
+    border-bottom: 1px solid var(--border); display: flex; justify-content: space-between;
+    background: #0b1220;
+  }
+  textarea, pre {
+    flex: 1; margin: 0; padding: 12px; background: transparent; color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px; line-height: 1.5; border: none; outline: none; resize: none;
+    overflow: auto; white-space: pre;
+  }
+  #diag {
+    padding: 10px 12px; border-top: 1px solid var(--border);
+    font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #090e19;
+  }
+  .ok { color: var(--ok); }
+  .err { color: var(--err); }
+  footer {
+    padding: 10px 20px; font-size: 12px; color: var(--muted);
+    border-top: 1px solid var(--border); background: #0a101d;
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+  }
+  footer a { color: var(--accent); text-decoration: none; }
+  code { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>UPL+ Interactive Playground</h1>
+    <span>Browser preview of the multilingual UTF-8 frontend → ANSI C99 + static safety checks</span>
+  </div>
+  <div>
+    <span>Verify locally: <code>pwsh examples/demo_completa_upl.ps1</code></span>
+  </div>
+</header>
+
+<div class="toolbar">
+  <button onclick="loadPreset('es')">🇪🇸 Español</button>
+  <button onclick="loadPreset('en')">🇬🇧 English</button>
+  <button onclick="loadPreset('ja')">🇯🇵 日本語 (Japanese)</button>
+  <button onclick="loadPreset('ffi')">🔗 extern "C" FFI</button>
+  <button onclick="loadPreset('uam')">🛡️ use-after-move (Error)</button>
+  <button class="primary" onclick="runPreview()">▶ Check &amp; Emit C99</button>
+  <label class="chk"><input type="checkbox" id="antidebug" onchange="runPreview()"/> --anti-debug / --hardened</label>
+</div>
+
+<main>
+  <section class="pane">
+    <div class="pane-title">
+      <span>Input (<code>.upl</code>)</span>
+      <span id="langTag">ES / EN / JA / ...</span>
+    </div>
+    <textarea id="src" spellcheck="false"></textarea>
+    <div id="diag" class="ok">Ready.</div>
+  </section>
+
+  <section class="pane">
+    <div class="pane-title">
+      <span>Generated ANSI C99 preview</span>
+      <span id="modeTag">#line enabled</span>
+    </div>
+    <pre id="out"></pre>
+  </section>
+</main>
+
+<footer>
+  <span>
+    Apache License 2.0 (Open Core) · By José Manuel Moreno (<em>Noxferion</em>) ·
+    Note: This zero-install page previews UPL+ tokenization, <code>let mut</code> / <code>use-after-move</code> rules, and C99 emission directly in your browser. For full native compilation, run <code>uplc</code> locally.
+  </span>
+  <a href="https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL" target="_blank" rel="noopener">GitHub Repository →</a>
+</footer>
+
+<script>
+const PRESETS = {
+  es: `funcion sumar(a: i32, b: i32) -> i32 {
+    sea resultado: i32 = a + b;
+    retornar resultado;
+}
+
+funcion principal() -> i32 {
+    sea total: i32 = sumar(20, 22);
+    retornar total;
+}`,
+  en: `fn add(a: i32, b: i32) -> i32 {
+    let result: i32 = a + b;
+    return result;
+}
+
+fn main() -> i32 {
+    let total: i32 = add(20, 22);
+    return total;
+}`,
+  ja: `関数 sumar(a: i32, b: i32) -> i32 {
+    変数 resultado: i32 = a + b;
+    戻す resultado;
+}
+
+関数 main() -> i32 {
+    変数 total: i32 = sumar(20, 22);
+    戻す total;
+}`,
+  ffi: `extern "C" fn abs(x: i32) -> i32;
+
+fn main() -> i32 {
+    let v: i32 = abs(-42);
+    return v;
+}`,
+  uam: `fn consume(v: i32) -> i32 {
+    return v;
+}
+
+fn main() -> i32 {
+    let resource: i32 = 42;
+    let moved_copy: i32 = move(resource);
+    return resource;
+}`
+};
+
+const KW_MAP = [
+  [/\b(funcion|fonction|funktion|funzione|função|функция)\b|関数|函数|함수/g, "fn"],
+  [/\b(principal)\b/g, "main"],
+  [/\b(sea|soit|sei|пусть)\b|変数|令|변수/g, "let"],
+  [/\b(mutable)\b/g, "mut"],
+  [/\b(retornar|retourner|zurückgeben|ritornare|вернуть)\b|戻す|返回|반환/g, "return"],
+  [/\b(mover|deplacer)\b/g, "move"],
+  [/\b(diferir|posponer)\b/g, "defer"],
+  [/\bi32\b/g, "int32_t"],
+  [/\bi64\b/g, "int64_t"],
+  [/\bu32\b/g, "uint32_t"],
+  [/\bu64\b/g, "uint64_t"],
+  [/\bf32\b/g, "float"],
+  [/\bf64\b/g, "double"]
+];
+
+function loadPreset(k) {
+  document.getElementById("src").value = PRESETS[k] || PRESETS.es;
+  runPreview();
+}
+
+function runPreview() {
+  const src = document.getElementById("src").value;
+  const antiDebug = document.getElementById("antidebug").checked;
+  const lines = src.split(/\r?\n/);
+  const diags = [];
+  const syms = {};
+  const outLines = [
+    "/* Generated by UPL+ C99 Backend (Browser Preview) */",
+    "#include <stdint.h>",
+    "#include <stdio.h>",
+    "#include <stdlib.h>",
+    ""
+  ];
+  if (antiDebug) {
+    outLines.push(
+      "/* UPL+ --anti-debug / --hardened */",
+      "#ifdef _WIN32",
+      "#include <windows.h>",
+      "static int __upl_detect_debugger(void) { /* IsDebuggerPresent / CheckRemote / Dr0..Dr3 */ return 0; }",
+      "#else",
+      "static int __upl_detect_debugger(void) { /* /proc/self/status TracerPid */ return 0; }",
+      "#endif",
+      "static void __attribute__((constructor)) __upl_antidebug_ctor(void) {",
+      "    if (__upl_detect_debugger()) { fprintf(stderr, \"[SECURITY] Debugger detected.\\n\"); exit(133); }",
+      "}",
+      ""
+    );
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const ln = i + 1;
+    let norm = raw;
+    for (const [re, rep] of KW_MAP) norm = norm.replace(re, rep);
+
+    const letMatch = norm.match(/\blet\s+(mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z0-9_]+))?\s*=\s*(.+?);/);
+    if (letMatch) {
+      const isMut = !!letMatch[1];
+      const name = letMatch[2];
+      const rhs = letMatch[4];
+      const mv = rhs.match(/\bmove\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)/);
+      if (mv && syms[mv[1]]) {
+        if (syms[mv[1]].moved) {
+          diags.push(`main.upl:${ln}: error: use of moved variable '${mv[1]}' (moved on line ${syms[mv[1]].movedLine})`);
+        } else {
+          syms[mv[1]].moved = true;
+          syms[mv[1]].movedLine = ln;
+        }
+      }
+      syms[name] = { mut: isMut, line: ln, moved: false, movedLine: 0 };
+    } else {
+      const assignMatch = norm.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*/);
+      if (assignMatch && syms[assignMatch[1]]) {
+        const s = syms[assignMatch[1]];
+        if (!s.mut) diags.push(`main.upl:${ln}: error: assignment to immutable variable '${assignMatch[1]}' (declared on line ${s.line})`);
+        else s.moved = false;
+      }
+      const retMatch = norm.match(/\breturn\s+([A-Za-z_][A-Za-z0-9_]*)\s*;/);
+      if (retMatch && syms[retMatch[1]] && syms[retMatch[1]].moved) {
+        const s = syms[retMatch[1]];
+        diags.push(`main.upl:${ln}: error: use of moved variable '${retMatch[1]}' (moved on line ${s.movedLine})`);
+      }
+    }
+
+    if (!antiDebug && raw.trim().length > 0) {
+      outLines.push(`#line ${ln} "main.upl"`);
+    }
+
+    const fnDef = norm.match(/^(\s*)(extern\s+"C"\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*(?:->\s*([A-Za-z0-9_]+))?\s*(\{|;)/);
+    if (fnDef) {
+      const indent = fnDef[1];
+      const fname = fnDef[3] === "main" ? "main" : fnDef[3];
+      const ret = fnDef[5] || "void";
+      const params = fnDef[4].trim()
+        ? fnDef[4].split(",").map(p => {
+            const m = p.trim().match(/^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z0-9_]+)$/);
+            return m ? `${m[2]} ${m[1]}` : p.trim();
+          }).join(", ")
+        : "void";
+      outLines.push(`${indent}${ret === "int32_t" && fname === "main" ? "int" : ret} ${fname}(${params}) ${fnDef[6]}`);
+    } else if (letMatch) {
+      const indent = raw.match(/^\s*/)[0];
+      const t = letMatch[3] || "int32_t";
+      const rhsClean = letMatch[4].replace(/\bmove\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)/g, "$1");
+      outLines.push(`${indent}${t} ${letMatch[2]} = ${rhsClean};`);
+    } else {
+      outLines.push(norm);
+    }
+  }
+
+  document.getElementById("out").textContent = outLines.join("\n");
+  document.getElementById("modeTag").textContent = antiDebug ? "#line stripped · anti-debug ON" : "#line enabled";
+  const d = document.getElementById("diag");
+  if (diags.length > 0) {
+    d.className = "err";
+    d.textContent = diags.join("\n");
+  } else {
+    d.className = "ok";
+    d.textContent = "[CHECK OK] Syntax, immutability, and ownership checks passed (0 errors).";
+  }
+}
+
+loadPreset("es");
+</script>
+</body>
+</html>
