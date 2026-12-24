@@ -118,7 +118,15 @@
       <span>Input (<code>playground.upl</code>)</span>
       <span>13 human languages · UTF-8</span>
     </div>
-    <textarea id="src" spellcheck="false"></textarea>
+    <textarea id="src" spellcheck="false">funcion sumar(a: i32, b: i32) -> i32 {
+    sea resultado: i32 = a + b;
+    retornar resultado;
+}
+
+funcion principal() -> i32 {
+    sea total: i32 = sumar(20, 22);
+    retornar total;
+}</textarea>
     <div id="diag" class="ok">Loading WebAssembly compiler...</div>
   </section>
 
@@ -140,9 +148,7 @@
   <a href="https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL" target="_blank" rel="noopener">GitHub Repository →</a>
 </footer>
 
-<script type="module">
-import createUplCore from "./upl_core.js";
-
+<script>
 const PRESETS = {
   es: `funcion sumar(a: i32, b: i32) -> i32 {
     sea resultado: i32 = a + b;
@@ -258,6 +264,7 @@ for (const btn of document.querySelectorAll("button[data-preset]")) {
 
 (async () => {
   try {
+    const { default: createUplCore } = await import("./upl_core.js");
     const mod = await createUplCore();
     wasmCheck = mod.cwrap("wasm_check_and_emit_c", "string", ["string", "number"]);
     wasmAudit = mod.cwrap("wasm_audit", "string", ["string"]);
