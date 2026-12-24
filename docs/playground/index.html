@@ -102,6 +102,8 @@
   <button data-preset="es">🇪🇸 Español</button>
   <button data-preset="en">🇬🇧 English</button>
   <button data-preset="ja">🇯🇵 日本語 (Japanese)</button>
+  <button data-preset="cobol">🏦 COMP-3 BCD (COBOL)</button>
+  <button data-preset="defer">♻️ defer LIFO</button>
   <button data-preset="ffi">🔗 extern "C" FFI</button>
   <button data-preset="uam">🛡️ use-after-move (Error)</button>
   <button class="primary" id="runBtn">▶ Compile (WASM)</button>
@@ -167,6 +169,29 @@ fn main() -> i32 {
     変数 total: i32 = sumar(20, 22);
     戻す total;
 }`,
+  cobol: `struct LedgerAccount {
+    id: u64;
+    balance: comp3(12, 2);
+}
+
+fn calculate_tax(amount: i64) -> i64 {
+    let rate: i64 = 21;
+    let total: i64 = amount + (amount * rate) / 100;
+    return total;
+}
+
+fn main() -> i32 {
+    let net: i64 = calculate_tax(1000);
+    return 0;
+}`,
+  defer: `extern "C" fn puts(s: *i8) -> i32;
+
+fn main() -> i32 {
+    defer puts("2. LIFO cleanup: closing resource");
+    defer puts("1. LIFO cleanup: flushing buffer");
+    puts("0. Running main logic");
+    return 0;
+}`,,
   ffi: `extern "C" fn abs(x: i32) -> i32;
 
 fn main() -> i32 {
