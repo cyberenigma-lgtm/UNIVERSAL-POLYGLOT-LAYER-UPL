@@ -24,6 +24,7 @@ typedef struct {
     const char *source_file;
     size_t last_emitted_line;
     bool emit_line_directives;
+    bool anti_debug;
 } UplCodeGen;
 
 /* Inicializar el generador con un flujo de salida */

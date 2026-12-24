@@ -544,6 +544,7 @@ int main(int argc, char **argv) {
     bool emit_header = false;
     bool allow_sema_errors = false;
     bool no_hardening = false;
+    bool anti_debug = false;
     bool target_wasm32 = false;
     bool dump_ast = false;
     bool dump_tokens = false;
@@ -1077,6 +1078,8 @@ int main(int argc, char **argv) {
             allow_sema_errors = true;
         } else if (strcmp(argv[i], "--freestanding") == 0 || strcmp(argv[i], "--no-hardening") == 0) {
             no_hardening = true;
+        } else if (strcmp(argv[i], "--anti-debug") == 0 || strcmp(argv[i], "--hardened") == 0) {
+            anti_debug = true;
         } else if (strcmp(argv[i], "--dump-ast") == 0) {
             dump_ast = true;
         } else if (strcmp(argv[i], "--dump-tokens") == 0) {
@@ -1223,6 +1226,10 @@ int main(int argc, char **argv) {
 
     UplCodeGen codegen;
     upl_codegen_init(&codegen, c_out);
+    codegen.anti_debug = anti_debug;
+    if (anti_debug) {
+        codegen.emit_line_directives = false;
+    }
     upl_codegen_set_source(&codegen, input_file);
     bool ok_gen = upl_codegen_generate(&codegen, program);
     fclose(c_out);
@@ -1307,6 +1314,10 @@ int main(int argc, char **argv) {
         }
     }
 #endif
+
+    if (anti_debug && !no_hardening) {
+        safe_append(extra_gcc_flags, sizeof(extra_gcc_flags), " -s");
+    }
 
     if (is_shared) {
         snprintf(gcc_cmd, sizeof(gcc_cmd),

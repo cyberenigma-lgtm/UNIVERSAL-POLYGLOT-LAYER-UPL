@@ -45,6 +45,10 @@ jobs:
       run: |
         .\bin\uplc.exe run benchmarks\mandelbrot\mandelbrot.upl
 
+    - name: Run Live Verification Gate
+      shell: pwsh
+      run: ./examples/demo_completa_upl.ps1
+
     - name: Package Windows x64 Toolchain Artifact
       run: |
         Compress-Archive -Path bin\uplc.exe, bin\upl_pm.exe, bin\upl_mcp.exe, bin\c2upl.exe, examples\quickstart_30s.upl, modules\std, README.md, README.es.md, LICENSE, NOTICE.md -DestinationPath bin\uplc-windows-x64.zip -Force
@@ -94,6 +98,10 @@ jobs:
       run: |
         ./bin/uplc audit examples/quickstart_30s.upl --format sarif -o bin/results.sarif
         ./bin/uplc run examples/quickstart_30s.upl
+
+    - name: Run Live Verification Gate (POSIX)
+      shell: pwsh
+      run: ./examples/demo_completa_upl.ps1
 
     - name: Package Linux x64 Toolchain Artifact
       run: |

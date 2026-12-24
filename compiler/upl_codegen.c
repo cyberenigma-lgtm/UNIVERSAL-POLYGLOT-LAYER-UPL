@@ -268,7 +268,7 @@ static void emit_block(UplCodeGen *gen, const UplAstNode *node) {
 }
 
 static void emit_line_directive(UplCodeGen *gen, size_t line) {
-    if (!gen->emit_line_directives || !gen->source_file || !gen->source_file[0] || line == 0) return;
+    if (!gen->emit_line_directives || gen->anti_debug || !gen->source_file || !gen->source_file[0] || line == 0) return;
     if (line == gen->last_emitted_line) return;
     gen->last_emitted_line = line;
     fprintf(gen->out, "#line %zu \"", line);
@@ -489,13 +489,14 @@ void upl_codegen_init(UplCodeGen *gen, FILE *out) {
     gen->source_file = NULL;
     gen->last_emitted_line = 0;
     gen->emit_line_directives = false;
+    gen->anti_debug = false;
 }
 
 void upl_codegen_set_source(UplCodeGen *gen, const char *filename) {
     if (!gen) return;
     gen->source_file = filename;
     gen->last_emitted_line = 0;
-    gen->emit_line_directives = (filename != NULL && filename[0] != '\0');
+    gen->emit_line_directives = (!gen->anti_debug && filename != NULL && filename[0] != '\0');
 }
 
 bool upl_codegen_generate(UplCodeGen *gen, const UplAstNode *program) {
@@ -641,6 +642,24 @@ bool upl_codegen_generate(UplCodeGen *gen, const UplAstNode *program) {
             }
 
             if (is_entrypoint) {
+                if (gen->anti_debug) {
+                    fprintf(gen->out, "/* UPL+ --anti-debug / --hardened */\n");
+                    fprintf(gen->out, "#ifdef _WIN32\n#include <windows.h>\n");
+                    fprintf(gen->out, "static int __upl_detect_debugger(void) {\n");
+                    fprintf(gen->out, "    if (IsDebuggerPresent()) return 1;\n");
+                    fprintf(gen->out, "    BOOL rem = FALSE;\n");
+                    fprintf(gen->out, "    if (CheckRemoteDebuggerPresent(GetCurrentProcess(), &rem) && rem) return 1;\n");
+                    fprintf(gen->out, "    CONTEXT ctx; memset(&ctx, 0, sizeof(ctx)); ctx.ContextFlags = CONTEXT_DEBUG_REGISTERS;\n");
+                    fprintf(gen->out, "    if (GetThreadContext(GetCurrentThread(), &ctx)) { if (ctx.Dr0 || ctx.Dr1 || ctx.Dr2 || ctx.Dr3) return 1; }\n");
+                    fprintf(gen->out, "    return 0;\n}\n#else\n");
+                    fprintf(gen->out, "static int __upl_detect_debugger(void) {\n");
+                    fprintf(gen->out, "    FILE *fp = fopen(\"/proc/self/status\", \"r\");\n");
+                    fprintf(gen->out, "    if (!fp) return 0;\n    char line[128];\n");
+                    fprintf(gen->out, "    while (fgets(line, sizeof(line), fp)) { int pid = 0; if (sscanf(line, \"TracerPid:\\t%%d\", &pid) == 1 && pid != 0) { fclose(fp); return 1; } }\n");
+                    fprintf(gen->out, "    fclose(fp); return 0;\n}\n#endif\n");
+                    fprintf(gen->out, "static int __attribute__((unused)) __upl_check_int3(const unsigned char *fn, size_t len) { for (size_t i = 0; i < len; ++i) if (fn[i] == 0xCCu) return 1; return 0; }\n");
+                    fprintf(gen->out, "static void __attribute__((constructor)) __upl_antidebug_ctor(void) { if (__upl_detect_debugger()) { fprintf(stderr, \"[SECURITY] Depurador o breakpoint hardware detectado.\\n\"); exit(133); } }\n");
+                }
                 fprintf(gen->out, "#ifdef _WIN32\n");
                 fprintf(gen->out, "#if !defined(_WINDOWS_) && !defined(_WINCON_)\n");
                 fprintf(gen->out, "__declspec(dllimport) unsigned long __stdcall GetConsoleProcessList(unsigned long*, unsigned long);\n");

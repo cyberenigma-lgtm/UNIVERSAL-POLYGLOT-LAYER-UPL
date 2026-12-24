@@ -112,6 +112,19 @@ uplc doctor
 uplc run benchmarks/mandelbrot/mandelbrot.upl
 ```
 
+## Verified Live Benchmark & Security Gate (`v3.1-dev`)
+
+Output from `pwsh examples/demo_completa_upl.ps1` (Windows x64 / Linux ELF):
+
+```text
+Absorcion = 4/4 (m.py, m.rs, m.cob, m.c -> AST & check OK)
+Fuente .upl: 1,345 B -> C99 .c: 4,065 B -> Binario strip: 54,272 B (-81.7%)
+Protecciones PE: HIGH_ENTROPY_VA, DYNAMIC_BASE, NX_COMPAT
+Seguridad (use-after-move): PASS (bloqueado con exit=1)
+uplc audit: 100.0% cobertura determinista, 0 fugas, PASSED
+upl_pm verify: 26/26 modulos SHA-256 certificados
+```
+
 ---
 
 ## Verification, Sanitizers & Fuzzing
