@@ -1,0 +1,64 @@
+name: Deploy UPL+ WASM Playground
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "compiler/**"
+      - "tools/upl_wasm.c"
+      - "docs/playground/**"
+      - ".github/workflows/deploy-playground.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: latest
+
+      - name: Compile UPL+ Compiler Core to WebAssembly
+        run: |
+          mkdir -p docs/playground
+          emcc -O2 tools/upl_wasm.c \
+            compiler/upl_arena.c \
+            compiler/lexer.c \
+            compiler/upl_ast.c \
+            compiler/upl_parser.c \
+            compiler/upl_sema.c \
+            compiler/upl_codegen.c \
+            -I compiler \
+            -s WASM=1 \
+            -s MODULARIZE=1 \
+            -s EXPORT_ES6=1 \
+            -s EXPORTED_FUNCTIONS="['_wasm_check_and_emit_c','_wasm_audit','_malloc','_free']" \
+            -s EXPORTED_RUNTIME_METHODS="['ccall','cwrap','UTF8ToString']" \
+            -s ALLOW_MEMORY_GROWTH=1 \
+            -o docs/playground/upl_core.js
+          ls -lh docs/playground/upl_core.*
+
+      - name: Upload GitHub Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/playground
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
