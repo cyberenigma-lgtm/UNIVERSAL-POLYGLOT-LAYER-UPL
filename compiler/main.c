@@ -45,6 +45,7 @@ static void print_usage(const char *prog_name) {
     fprintf(stderr, "Uso: %s [subcomando|opciones] [archivo.upl]\n\n", prog_name);
     fprintf(stderr, "Subcomandos:\n");
     fprintf(stderr, "  check, verificar <arch.upl>  Analisis lexico, sintactico y AST sin invocar GCC\n");
+    fprintf(stderr, "  absorb, absorber <arch> [-o] Emite modulo .upl desde cualquiera de los 20+ lenguajes\n");
     fprintf(stderr, "  fmt, formatear <arch.upl> [-w]\n");
     fprintf(stderr, "                               Formateador (indentacion de 4 espacios; -w sobrescribe)\n");
     fprintf(stderr, "  repl                         Consola interactiva para pruebas rapidas\n");
@@ -794,6 +795,37 @@ int main(int argc, char **argv) {
         FILE *fs = fopen("modules/std/str.upl", "rb");
         printf("  [%s] stdlib v3.0  : modules/std/ (incl. str, vec, log, cli)\n", fs ? "OK" : "--");
         if (fs) fclose(fs);
+        return 0;
+    }
+
+    // Subcomando ABSORB / ABSORBER: uplc absorb <archivo> [-o salida.upl]
+    if (argc >= 3 && (strcmp(argv[1], "absorb") == 0 || strcmp(argv[1], "absorber") == 0)) {
+        const char *in_path = argv[2];
+        const char *out_path = NULL;
+        for (int a = 3; a < argc; ++a) {
+            if (strcmp(argv[a], "-o") == 0 && a + 1 < argc) {
+                out_path = argv[++a];
+            }
+        }
+        char *src = read_and_resolve_source_dragon(in_path, 0);
+        if (!src) {
+            fprintf(stderr, "[ERROR] No se pudo leer o absorber: %s\n", in_path);
+            return 1;
+        }
+        if (out_path) {
+            FILE *fo = fopen(out_path, "wb");
+            if (!fo) {
+                fprintf(stderr, "[ERROR] No se pudo escribir: %s\n", out_path);
+                free(src);
+                return 1;
+            }
+            fwrite(src, 1, strlen(src), fo);
+            fclose(fo);
+            printf("[ABSORB OK] %s -> %s (%zu bytes)\n", in_path, out_path, strlen(src));
+        } else {
+            fputs(src, stdout);
+        }
+        free(src);
         return 0;
     }
 
