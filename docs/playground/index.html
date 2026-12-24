@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>UPL+ Interactive Playground — Multilingual Systems Language to C99</title>
+<title>UPL+ Live WebAssembly Playground — Real C99 Compiler in Your Browser</title>
 <style>
   :root {
     --bg: #070b14;
@@ -28,6 +28,10 @@
   }
   header h1 { margin: 0; font-size: 16px; font-weight: 700; color: var(--accent); }
   header span { font-size: 12px; color: var(--muted); }
+  .pill {
+    display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    border: 1px solid var(--border); background: #0d1b31; color: var(--ok);
+  }
   .toolbar {
     padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
     border-bottom: 1px solid var(--border); background: #090f1a;
@@ -47,7 +51,7 @@
   @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
   .pane {
     display: flex; flex-direction: column; background: var(--panel);
-    border: 1px solid var(--border); border-radius: 8px; overflow: hidden; min-height: 360px;
+    border: 1px solid var(--border); border-radius: 8px; overflow: hidden; min-height: 380px;
   }
   .pane-title {
     padding: 8px 12px; font-size: 12px; font-weight: 600; color: var(--muted);
@@ -60,9 +64,10 @@
     font-size: 13px; line-height: 1.5; border: none; outline: none; resize: none;
     overflow: auto; white-space: pre;
   }
-  #diag {
+  #diag, #audit {
     padding: 10px 12px; border-top: 1px solid var(--border);
     font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #090e19;
+    white-space: pre-wrap;
   }
   .ok { color: var(--ok); }
   .err { color: var(--err); }
@@ -78,52 +83,55 @@
 <body>
 <header>
   <div>
-    <h1>UPL+ Interactive Playground</h1>
-    <span>Browser preview of the multilingual UTF-8 frontend → ANSI C99 + static safety checks</span>
+    <h1>UPL+ Live WebAssembly Playground</h1>
+    <span>Real <code>uplc</code> C99 compiler compiled with Emscripten (<code>80.4 KB</code> WASM) running locally in your browser</span>
   </div>
   <div>
-    <span>Verify locally: <code>pwsh examples/demo_completa_upl.ps1</code></span>
+    <span id="wasmBadge" class="pill">Loading upl_core.wasm...</span>
   </div>
 </header>
 
 <div class="toolbar">
-  <button onclick="loadPreset('es')">🇪🇸 Español</button>
-  <button onclick="loadPreset('en')">🇬🇧 English</button>
-  <button onclick="loadPreset('ja')">🇯🇵 日本語 (Japanese)</button>
-  <button onclick="loadPreset('ffi')">🔗 extern "C" FFI</button>
-  <button onclick="loadPreset('uam')">🛡️ use-after-move (Error)</button>
-  <button class="primary" onclick="runPreview()">▶ Check &amp; Emit C99</button>
-  <label class="chk"><input type="checkbox" id="antidebug" onchange="runPreview()"/> --anti-debug / --hardened</label>
+  <button data-preset="es">🇪🇸 Español</button>
+  <button data-preset="en">🇬🇧 English</button>
+  <button data-preset="ja">🇯🇵 日本語 (Japanese)</button>
+  <button data-preset="ffi">🔗 extern "C" FFI</button>
+  <button data-preset="uam">🛡️ use-after-move (Error)</button>
+  <button class="primary" id="runBtn">▶ Compile (WASM)</button>
+  <label class="chk"><input type="checkbox" id="antidebug"/> --anti-debug / --hardened</label>
 </div>
 
 <main>
   <section class="pane">
     <div class="pane-title">
-      <span>Input (<code>.upl</code>)</span>
-      <span id="langTag">ES / EN / JA / ...</span>
+      <span>Input (<code>playground.upl</code>)</span>
+      <span>13 human languages · UTF-8</span>
     </div>
     <textarea id="src" spellcheck="false"></textarea>
-    <div id="diag" class="ok">Ready.</div>
+    <div id="diag" class="ok">Loading WebAssembly compiler...</div>
   </section>
 
   <section class="pane">
     <div class="pane-title">
-      <span>Generated ANSI C99 preview</span>
+      <span>Real <code>uplc</code> C99 Output</span>
       <span id="modeTag">#line enabled</span>
     </div>
     <pre id="out"></pre>
+    <div id="audit" class="ok"></div>
   </section>
 </main>
 
 <footer>
   <span>
     Apache License 2.0 (Open Core) · By José Manuel Moreno (<em>Noxferion</em>) ·
-    Note: This zero-install page previews UPL+ tokenization, <code>let mut</code> / <code>use-after-move</code> rules, and C99 emission directly in your browser. For full native compilation, run <code>uplc</code> locally.
+    Verify locally: <code>pwsh examples/demo_completa_upl.ps1</code>
   </span>
   <a href="https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL" target="_blank" rel="noopener">GitHub Repository →</a>
 </footer>
 
-<script>
+<script type="module">
+import createUplCore from "./upl_core.js";
+
 const PRESETS = {
   es: `funcion sumar(a: i32, b: i32) -> i32 {
     sea resultado: i32 = a + b;
@@ -169,130 +177,66 @@ fn main() -> i32 {
 }`
 };
 
-const KW_MAP = [
-  [/\b(funcion|fonction|funktion|funzione|função|функция)\b|関数|函数|함수/g, "fn"],
-  [/\b(principal)\b/g, "main"],
-  [/\b(sea|soit|sei|пусть)\b|変数|令|변수/g, "let"],
-  [/\b(mutable)\b/g, "mut"],
-  [/\b(retornar|retourner|zurückgeben|ritornare|вернуть)\b|戻す|返回|반환/g, "return"],
-  [/\b(mover|deplacer)\b/g, "move"],
-  [/\b(diferir|posponer)\b/g, "defer"],
-  [/\bi32\b/g, "int32_t"],
-  [/\bi64\b/g, "int64_t"],
-  [/\bu32\b/g, "uint32_t"],
-  [/\bu64\b/g, "uint64_t"],
-  [/\bf32\b/g, "float"],
-  [/\bf64\b/g, "double"]
-];
+let wasmCheck = null;
+let wasmAudit = null;
 
-function loadPreset(k) {
-  document.getElementById("src").value = PRESETS[k] || PRESETS.es;
-  runPreview();
-}
+function runCompile() {
+  const srcEl = document.getElementById("src");
+  const outEl = document.getElementById("out");
+  const diagEl = document.getElementById("diag");
+  const auditEl = document.getElementById("audit");
+  const modeEl = document.getElementById("modeTag");
+  const antiDebug = document.getElementById("antidebug").checked ? 1 : 0;
 
-function runPreview() {
-  const src = document.getElementById("src").value;
-  const antiDebug = document.getElementById("antidebug").checked;
-  const lines = src.split(/\r?\n/);
-  const diags = [];
-  const syms = {};
-  const outLines = [
-    "/* Generated by UPL+ C99 Backend (Browser Preview) */",
-    "#include <stdint.h>",
-    "#include <stdio.h>",
-    "#include <stdlib.h>",
-    ""
-  ];
-  if (antiDebug) {
-    outLines.push(
-      "/* UPL+ --anti-debug / --hardened */",
-      "#ifdef _WIN32",
-      "#include <windows.h>",
-      "static int __upl_detect_debugger(void) { /* IsDebuggerPresent / CheckRemote / Dr0..Dr3 */ return 0; }",
-      "#else",
-      "static int __upl_detect_debugger(void) { /* /proc/self/status TracerPid */ return 0; }",
-      "#endif",
-      "static void __attribute__((constructor)) __upl_antidebug_ctor(void) {",
-      "    if (__upl_detect_debugger()) { fprintf(stderr, \"[SECURITY] Debugger detected.\\n\"); exit(133); }",
-      "}",
-      ""
-    );
+  modeEl.textContent = antiDebug ? "#line stripped · anti-debug ON" : "#line enabled";
+  if (!wasmCheck) {
+    diagEl.className = "ok";
+    diagEl.textContent = "WASM module is still initializing...";
+    return;
   }
 
-  for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i];
-    const ln = i + 1;
-    let norm = raw;
-    for (const [re, rep] of KW_MAP) norm = norm.replace(re, rep);
+  const t0 = performance.now();
+  const res = wasmCheck(srcEl.value, antiDebug);
+  const aud = wasmAudit(srcEl.value);
+  const ms = (performance.now() - t0).toFixed(2);
 
-    const letMatch = norm.match(/\blet\s+(mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z0-9_]+))?\s*=\s*(.+?);/);
-    if (letMatch) {
-      const isMut = !!letMatch[1];
-      const name = letMatch[2];
-      const rhs = letMatch[4];
-      const mv = rhs.match(/\bmove\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)/);
-      if (mv && syms[mv[1]]) {
-        if (syms[mv[1]].moved) {
-          diags.push(`main.upl:${ln}: error: use of moved variable '${mv[1]}' (moved on line ${syms[mv[1]].movedLine})`);
-        } else {
-          syms[mv[1]].moved = true;
-          syms[mv[1]].movedLine = ln;
-        }
-      }
-      syms[name] = { mut: isMut, line: ln, moved: false, movedLine: 0 };
-    } else {
-      const assignMatch = norm.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*/);
-      if (assignMatch && syms[assignMatch[1]]) {
-        const s = syms[assignMatch[1]];
-        if (!s.mut) diags.push(`main.upl:${ln}: error: assignment to immutable variable '${assignMatch[1]}' (declared on line ${s.line})`);
-        else s.moved = false;
-      }
-      const retMatch = norm.match(/\breturn\s+([A-Za-z_][A-Za-z0-9_]*)\s*;/);
-      if (retMatch && syms[retMatch[1]] && syms[retMatch[1]].moved) {
-        const s = syms[retMatch[1]];
-        diags.push(`main.upl:${ln}: error: use of moved variable '${retMatch[1]}' (moved on line ${s.movedLine})`);
-      }
-    }
-
-    if (!antiDebug && raw.trim().length > 0) {
-      outLines.push(`#line ${ln} "main.upl"`);
-    }
-
-    const fnDef = norm.match(/^(\s*)(extern\s+"C"\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*(?:->\s*([A-Za-z0-9_]+))?\s*(\{|;)/);
-    if (fnDef) {
-      const indent = fnDef[1];
-      const fname = fnDef[3] === "main" ? "main" : fnDef[3];
-      const ret = fnDef[5] || "void";
-      const params = fnDef[4].trim()
-        ? fnDef[4].split(",").map(p => {
-            const m = p.trim().match(/^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z0-9_]+)$/);
-            return m ? `${m[2]} ${m[1]}` : p.trim();
-          }).join(", ")
-        : "void";
-      outLines.push(`${indent}${ret === "int32_t" && fname === "main" ? "int" : ret} ${fname}(${params}) ${fnDef[6]}`);
-    } else if (letMatch) {
-      const indent = raw.match(/^\s*/)[0];
-      const t = letMatch[3] || "int32_t";
-      const rhsClean = letMatch[4].replace(/\bmove\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)/g, "$1");
-      outLines.push(`${indent}${t} ${letMatch[2]} = ${rhsClean};`);
-    } else {
-      outLines.push(norm);
-    }
-  }
-
-  document.getElementById("out").textContent = outLines.join("\n");
-  document.getElementById("modeTag").textContent = antiDebug ? "#line stripped · anti-debug ON" : "#line enabled";
-  const d = document.getElementById("diag");
-  if (diags.length > 0) {
-    d.className = "err";
-    d.textContent = diags.join("\n");
+  auditEl.textContent = aud;
+  if (res.startsWith("[PARSE ERROR]") || res.startsWith("[SEMA ERROR]") || res.startsWith("[INTERNAL ERROR]")) {
+    diagEl.className = "err";
+    diagEl.textContent = res.trim();
+    outEl.textContent = "/* Compilation blocked by uplc front-end / semantic analyzer. */";
   } else {
-    d.className = "ok";
-    d.textContent = "[CHECK OK] Syntax, immutability, and ownership checks passed (0 errors).";
+    diagEl.className = "ok";
+    diagEl.textContent = `[WASM OK] Compiled by real uplc (lexer -> parser -> sema -> codegen) in ${ms} ms.`;
+    outEl.textContent = res;
   }
 }
 
-loadPreset("es");
+document.getElementById("src").value = PRESETS.es;
+document.getElementById("runBtn").addEventListener("click", runCompile);
+document.getElementById("antidebug").addEventListener("change", runCompile);
+for (const btn of document.querySelectorAll("button[data-preset]")) {
+  btn.addEventListener("click", () => {
+    document.getElementById("src").value = PRESETS[btn.dataset.preset];
+    runCompile();
+  });
+}
+
+(async () => {
+  try {
+    const mod = await createUplCore();
+    wasmCheck = mod.cwrap("wasm_check_and_emit_c", "string", ["string", "number"]);
+    wasmAudit = mod.cwrap("wasm_audit", "string", ["string"]);
+    document.getElementById("wasmBadge").textContent = "upl_core.wasm LIVE (80.4 KB)";
+    runCompile();
+  } catch (err) {
+    const b = document.getElementById("wasmBadge");
+    b.textContent = "WASM load error";
+    b.style.color = "#f87171";
+    document.getElementById("diag").className = "err";
+    document.getElementById("diag").textContent = String(err);
+  }
+})();
 </script>
 </body>
 </html>
