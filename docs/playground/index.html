@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
+<link rel="modulepreload" href="./upl_core.js"/>
+<link rel="preload" href="./upl_core.wasm" as="fetch" type="application/wasm" crossorigin/>
 <title>UPL+ Live WebAssembly Playground — Real C99 Compiler in Your Browser</title>
 <style>
   :root {
@@ -191,7 +193,7 @@ fn main() -> i32 {
     defer puts("1. LIFO cleanup: flushing buffer");
     puts("0. Running main logic");
     return 0;
-}`,,
+}`,
   ffi: `extern "C" fn abs(x: i32) -> i32;
 
 fn main() -> i32 {
