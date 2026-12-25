@@ -1,0 +1,16 @@
+// Test v3.2.0: Interoperabilidad var / sea / let (mejora nacida del debate entre IAs)
+
+funcion sumar(a: i32, b: i32) -> i32 {
+    retornar a + b;
+}
+
+funcion main() -> i32 {
+    var a: i32 = 10;
+    sea b: i32 = 20;
+    let c: i32 = sumar(a, b);
+    si (c == 30) {
+        retornar 0;
+    }
+    retornar 1;
+}
+

@@ -1,0 +1,89 @@
+// ============================================================================
+// TEST SUITE: modules/std/ffi.upl (Real Native Dynamic Loading + C ABI Call)
+// ============================================================================
+// Loads real OS library (kernel32.dll on Windows / libc.so.6 on POSIX),
+// resolves real exported symbols, calls them through UPL+ FFI, and closes cleanly.
+// Zero mocks, zero emulations.
+// ============================================================================
+
+importar std.ffi;
+
+embed {
+#include <stdio.h>
+#include <stdint.h>
+}
+
+funcion main() -> i32 {
+    var mut lib: *void = 0;
+    var mut sym_pid: *void = 0;
+    var mut sym_tick: *void = 0;
+    var mut ok_close: bool = false;
+    var mut pid: i32 = 0;
+    var mut ticks: u64 = 0;
+    var mut fail_sym: *void = 0;
+
+    // 1. Open real system library
+    lib = ffi_open("kernel32.dll");
+    si (lib == 0) {
+        lib = ffi_open("libc.so.6");
+    }
+    si (lib == 0) {
+        embed { printf("[FAIL] ffi_open could not load system library\n"); }
+        retornar 1;
+    }
+
+    // 2. Resolve real OS process ID function & call it
+    sym_pid = ffi_sym(lib, "GetCurrentProcessId");
+    si (sym_pid == 0) {
+        sym_pid = ffi_sym(lib, "getpid");
+    }
+    si (sym_pid == 0) {
+        embed { printf("[FAIL] ffi_sym could not resolve PID symbol\n"); }
+        ffi_close(lib);
+        retornar 2;
+    }
+    pid = ffi_call_i32_0(sym_pid);
+    si (pid <= 0) {
+        embed { printf("[FAIL] unexpected pid=%d\n", pid); }
+        ffi_close(lib);
+        retornar 3;
+    }
+
+    // 3. Resolve & call GetTickCount64 when available (Windows)
+    sym_tick = ffi_sym(lib, "GetTickCount64");
+    si (sym_tick != 0) {
+        ticks = ffi_call_u64_0(sym_tick);
+        si (ticks == 0) {
+            embed { printf("[FAIL] GetTickCount64 returned 0\n"); }
+            ffi_close(lib);
+            retornar 4;
+        }
+    }
+
+    // 4. Negative check: missing symbol must return NULL
+    fail_sym = ffi_sym(lib, "__upl_nonexistent_symbol_xyz__");
+    si (fail_sym != 0) {
+        embed { printf("[FAIL] nonexistent symbol should be NULL\n"); }
+        ffi_close(lib);
+        retornar 5;
+    }
+
+    // 5. Cleanly close library
+    ok_close = ffi_close(lib);
+    si (ok_close == false) {
+        embed { printf("[FAIL] ffi_close returned false\n"); }
+        retornar 6;
+    }
+
+    // 6. Negative check: NULL handle must fail safely
+    si (ffi_close(0) != false) {
+        embed { printf("[FAIL] ffi_close(NULL) should be false\n"); }
+        retornar 7;
+    }
+
+    embed {
+        printf("[PASS] std::ffi real OS test OK | pid=%d | ticks=%llu\n",
+               (int)pid, (unsigned long long)ticks);
+    }
+    retornar 0;
+}

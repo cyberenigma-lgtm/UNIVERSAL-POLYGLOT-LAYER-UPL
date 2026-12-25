@@ -117,7 +117,7 @@ static TokenType match_keyword(const char* lexeme) {
         strcmp(lexeme, "دالة") == 0 || strcmp(lexeme, "फलन") == 0)
         return TOKEN_KEYWORD_FN;
 
-    if (strcmp(lexeme, "let") == 0 || strcmp(lexeme, "sea") == 0 || strcmp(lexeme, "soit") == 0 ||
+    if (strcmp(lexeme, "let") == 0 || strcmp(lexeme, "var") == 0 || strcmp(lexeme, "sea") == 0 || strcmp(lexeme, "soit") == 0 ||
         strcmp(lexeme, "laat") == 0 || strcmp(lexeme, "lass") == 0 || strcmp(lexeme, "пусть") == 0 ||
         strcmp(lexeme, "令") == 0 || strcmp(lexeme, "変数") == 0 || strcmp(lexeme, "변수") == 0 ||
         strcmp(lexeme, "متغير") == 0 || strcmp(lexeme, "मान") == 0)

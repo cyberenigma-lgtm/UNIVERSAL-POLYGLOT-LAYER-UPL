@@ -248,6 +248,14 @@ static char* read_and_resolve_source_dragon(const char *path, int depth) {
                     char mod_path[512];
                     if (strstr(mod, ".upl") || strchr(mod, '/') || strchr(mod, '\\')) {
                         snprintf(mod_path, sizeof(mod_path), "%s", mod);
+                    } else if (strchr(mod, '.')) {
+                        char dotted[256];
+                        size_t di = 0;
+                        for (; mod[di] && di < sizeof(dotted) - 1; di++) {
+                            dotted[di] = (mod[di] == '.') ? '/' : mod[di];
+                        }
+                        dotted[di] = '\0';
+                        snprintf(mod_path, sizeof(mod_path), "modules/%s.upl", dotted);
                     } else {
                         snprintf(mod_path, sizeof(mod_path), "modules/%s.upl", mod);
                     }

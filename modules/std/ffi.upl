@@ -1,0 +1,119 @@
+// ============================================================================
+// UPL STANDARD LIBRARY: NATIVE FFI BRIDGE (std::ffi)
+// Language: Pure UPL+ / Native Systems Standard Library
+// Author: José Manuel Moreno (Noxferion)
+// ============================================================================
+// Cross-platform runtime loader and ABI-safe caller for real C/C++/Rust
+// shared libraries (.dll on Windows, .so/.dylib on POSIX).
+// Zero mocks, zero emulations, zero external dependencies.
+// ============================================================================
+
+modulo std_ffi;
+
+embed {
+#include <stdint.h>
+#include <stdbool.h>
+#ifdef _WIN32
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <windows.h>
+#else
+#  include <dlfcn.h>
+#endif
+typedef int32_t  (*upl_ffi_i32_0_t)(void);
+typedef int32_t  (*upl_ffi_i32_1_t)(int32_t);
+typedef int32_t  (*upl_ffi_i32_2_t)(int32_t, int32_t);
+typedef uint64_t (*upl_ffi_u64_0_t)(void);
+typedef int32_t  (*upl_ffi_str_i32_t)(const char *);
+}
+
+// Opens a native shared library (.dll / .so / .dylib). Returns NULL on failure.
+pub fn ffi_open(path: str) -> *void {
+    embed {
+        if (!path || !path[0]) return NULL;
+#ifdef _WIN32
+        return (void*)LoadLibraryA(path);
+#else
+        return dlopen(path, RTLD_LAZY);
+#endif
+    }
+    retornar 0;
+}
+
+// Resolves an exported C ABI symbol by name. Returns NULL if not found.
+pub fn ffi_sym(lib: *void, name: str) -> *void {
+    embed {
+        if (!lib || !name || !name[0]) return NULL;
+#ifdef _WIN32
+        return (void*)GetProcAddress((HMODULE)lib, name);
+#else
+        return dlsym(lib, name);
+#endif
+    }
+    retornar 0;
+}
+
+// Closes a loaded shared library handle. Returns true on success.
+pub fn ffi_close(lib: *void) -> bool {
+    embed {
+        if (!lib) return false;
+#ifdef _WIN32
+        return FreeLibrary((HMODULE)lib) != 0;
+#else
+        return dlclose(lib) == 0;
+#endif
+    }
+    retornar false;
+}
+
+// Calls a real C ABI function: int32_t fn(void)
+pub fn ffi_call_i32_0(fn_ptr: *void) -> i32 {
+    embed {
+        if (!fn_ptr) return 0;
+        upl_ffi_i32_0_t f = (upl_ffi_i32_0_t)fn_ptr;
+        return f();
+    }
+    retornar 0;
+}
+
+// Calls a real C ABI function: int32_t fn(int32_t)
+pub fn ffi_call_i32_1(fn_ptr: *void, a: i32) -> i32 {
+    embed {
+        if (!fn_ptr) return 0;
+        upl_ffi_i32_1_t f = (upl_ffi_i32_1_t)fn_ptr;
+        return f(a);
+    }
+    retornar 0;
+}
+
+// Calls a real C ABI function: int32_t fn(int32_t, int32_t)
+pub fn ffi_call_i32_2(fn_ptr: *void, a: i32, b: i32) -> i32 {
+    embed {
+        if (!fn_ptr) return 0;
+        upl_ffi_i32_2_t f = (upl_ffi_i32_2_t)fn_ptr;
+        return f(a, b);
+    }
+    retornar 0;
+}
+
+// Calls a real C ABI function: uint64_t fn(void)
+pub fn ffi_call_u64_0(fn_ptr: *void) -> u64 {
+    embed {
+        if (!fn_ptr) return 0;
+        upl_ffi_u64_0_t f = (upl_ffi_u64_0_t)fn_ptr;
+        return f();
+    }
+    retornar 0;
+}
+
+// Calls a real C ABI function: int32_t fn(const char *)
+pub fn ffi_call_str_i32(fn_ptr: *void, s: str) -> i32 {
+    embed {
+        if (!fn_ptr || !s) return 0;
+        upl_ffi_str_i32_t f = (upl_ffi_str_i32_t)fn_ptr;
+        return f(s);
+    }
+    retornar 0;
+}
+
