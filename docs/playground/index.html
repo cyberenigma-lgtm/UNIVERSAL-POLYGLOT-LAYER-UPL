@@ -218,7 +218,13 @@ fn main() -> i32 {
 };
 
 let wasmCheck = null;
+let wasmCheckJson = null;
 let wasmAudit = null;
+
+function formatDiagLine(d) {
+  const sevLabel = d.severity === 1 ? "error" : "warning";
+  return `playground.upl:${d.line}:${d.col} (→ ${d.endLine}:${d.endCol}): ${sevLabel}: ${d.message}`;
+}
 
 function runCompile() {
   const srcEl = document.getElementById("src");
@@ -229,18 +235,45 @@ function runCompile() {
   const antiDebug = document.getElementById("antidebug").checked ? 1 : 0;
 
   modeEl.textContent = antiDebug ? "#line stripped · anti-debug ON" : "#line enabled";
-  if (!wasmCheck) {
+  if (!wasmCheckJson && !wasmCheck) {
     diagEl.className = "ok";
     diagEl.textContent = "WASM module is still initializing...";
     return;
   }
 
   const t0 = performance.now();
-  const res = wasmCheck(srcEl.value, antiDebug);
   const aud = wasmAudit(srcEl.value);
-  const ms = (performance.now() - t0).toFixed(2);
-
   auditEl.textContent = aud;
+
+  if (wasmCheckJson) {
+    let payload;
+    try {
+      payload = JSON.parse(wasmCheckJson(srcEl.value, antiDebug));
+    } catch (e) {
+      diagEl.className = "err";
+      diagEl.textContent = `[JSON ERROR] ${String(e)}`;
+      outEl.textContent = "/* Invalid JSON returned by WASM module. */";
+      return;
+    }
+    const ms = (performance.now() - t0).toFixed(2);
+    const diags = Array.isArray(payload.diagnostics) ? payload.diagnostics : [];
+    if (!payload.ok) {
+      diagEl.className = "err";
+      diagEl.textContent = diags.length
+        ? diags.map(formatDiagLine).join("\n")
+        : "[ERROR] Compilation failed without diagnostics.";
+      outEl.textContent = "/* Compilation blocked by uplc front-end / semantic analyzer. */";
+    } else {
+      diagEl.className = "ok";
+      const warnText = diags.length ? "\n" + diags.map(formatDiagLine).join("\n") : "";
+      diagEl.textContent = `[WASM OK] Compiled by real uplc in ${ms} ms (${diags.length} diagnostic(s)).${warnText}`;
+      outEl.textContent = payload.c_code || "";
+    }
+    return;
+  }
+
+  const res = wasmCheck(srcEl.value, antiDebug);
+  const ms = (performance.now() - t0).toFixed(2);
   if (res.startsWith("[PARSE ERROR]") || res.startsWith("[SEMA ERROR]") || res.startsWith("[INTERNAL ERROR]")) {
     diagEl.className = "err";
     diagEl.textContent = res.trim();
@@ -267,6 +300,9 @@ for (const btn of document.querySelectorAll("button[data-preset]")) {
     const { default: createUplCore } = await import("./upl_core.js");
     const mod = await createUplCore();
     wasmCheck = mod.cwrap("wasm_check_and_emit_c", "string", ["string", "number"]);
+    if (typeof mod._wasm_check_and_emit_json === "function") {
+      wasmCheckJson = mod.cwrap("wasm_check_and_emit_json", "string", ["string", "number"]);
+    }
     wasmAudit = mod.cwrap("wasm_audit", "string", ["string"]);
     document.getElementById("wasmBadge").textContent = "upl_core.wasm LIVE (80.4 KB)";
     runCompile();

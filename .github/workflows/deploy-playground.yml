@@ -48,7 +48,7 @@ jobs:
             -s WASM=1 \
             -s MODULARIZE=1 \
             -s EXPORT_ES6=1 \
-            -s EXPORTED_FUNCTIONS="['_wasm_check_and_emit_c','_wasm_audit','_malloc','_free']" \
+            -s EXPORTED_FUNCTIONS="['_wasm_check_and_emit_c','_wasm_check_and_emit_json','_wasm_audit','_malloc','_free']" \
             -s EXPORTED_RUNTIME_METHODS="['ccall','cwrap','UTF8ToString']" \
             -s ALLOW_MEMORY_GROWTH=1 \
             -o docs/playground/upl_core.js
@@ -62,3 +62,4 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
