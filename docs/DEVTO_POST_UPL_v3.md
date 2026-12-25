@@ -1,11 +1,11 @@
 ---
-title: "I Compiled My Multilingual C99 Systems Compiler to 80 KB of WebAssembly (Try It Live)"
+title: "I Compiled My Multilingual C99 Systems Compiler to 84 KB of WebAssembly (Try It Live)"
 published: false
-description: "UPL+ is a pure C99 systems language compiler with a UTF-8 lexer for 13 human languages, static use-after-move checks, COMP-3 BCD exact decimals, ASan/UBSan/LSan CI, and an 80.4 KB live WASM playground."
+description: "UPL+ is a pure C99 systems language compiler with a UTF-8 lexer for 13 human languages, static use-after-move checks, COMP-3 BCD exact decimals, ASan/UBSan/LSan CI, and an 83.7 KB live WASM playground."
 tags: showdev, compilers, c, webassembly
 ---
 
-**Try the real compiler in your browser right now (zero install, 80.4 KB WASM):**  
+**Try the real compiler in your browser right now (zero install, 83.7 KB WASM):**  
 https://cyberenigma-lgtm.github.io/UNIVERSAL-POLYGLOT-LAYER-UPL/
 
 **GitHub Repository (Apache 2.0 Open Core):**  
@@ -100,7 +100,7 @@ LibFuzzer harnesses are included in `tests/fuzz_lexer.c` and `tests/fuzz_parser.
 
 Because it compiles straight to native C99 with default hardening (`-fstack-protector-strong`, `-D_FORTIFY_SOURCE=2`, ASLR/PIE, NX/DEP):
 
-* **`upl_core.wasm` (the compiler itself in the browser):** `82,340 bytes` (`80.4 KB`)
+* **`upl_core.wasm` (the compiler itself in the browser):** `85,674 bytes` (`83.7 KB`)
 * **Stripped CLI binary (`quickstart_30s.upl`):** `54,272 bytes` (`53.0 KB`)
 * **`NeuroShell` (lightweight Win32 desktop shell built with UPL+):** `~10.9 MB` RAM (vs. `~626 MB` for Windows 11's default shell stack)
 * **`NeuroAMP` (24/7 streaming radio server):** `~8.5 MB` RAM
@@ -114,3 +114,8 @@ Because it compiles straight to native C99 with default hardening (`-fstack-prot
 3. **Wiki & Docs (13 languages):** https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/wiki
 
 If you manage to break the parser, spot a leak, or have sharp feedback on the semantics or C99 output, open an issue or drop it in the comments. That's the best way to make `v3.1` rock solid.
+
+---
+
+**Update (Dec 25 — Commit `86226c0`):** Based on great feedback in the comments below, `upl_core.wasm` now exports `wasm_check_and_emit_json()`, returning LSP-compatible structured diagnostics (`{line, col, endLine, endCol, severity, message}`) directly across the WebAssembly boundary (`85,674 bytes` / `83.7 KB` total, verified with zero leaks across 800-call stress tests). You can see it live on the **use-after-move (Error)** preset in the playground.
+
