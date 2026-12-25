@@ -93,7 +93,7 @@
 <header>
   <div>
     <h1>UPL+ Live WebAssembly Playground</h1>
-    <span>Real <code>uplc</code> C99 compiler compiled with Emscripten (<code>80.4 KB</code> WASM) running locally in your browser</span>
+    <span>Real <code>uplc</code> C99 compiler compiled with Emscripten (<code>83.7 KB</code> WASM) running locally in your browser</span>
   </div>
   <div>
     <span id="wasmBadge" class="pill">Loading upl_core.wasm...</span>
@@ -304,7 +304,7 @@ for (const btn of document.querySelectorAll("button[data-preset]")) {
       wasmCheckJson = mod.cwrap("wasm_check_and_emit_json", "string", ["string", "number"]);
     }
     wasmAudit = mod.cwrap("wasm_audit", "string", ["string"]);
-    document.getElementById("wasmBadge").textContent = "upl_core.wasm LIVE (80.4 KB)";
+    document.getElementById("wasmBadge").textContent = "upl_core.wasm LIVE (83.7 KB)";
     runCompile();
   } catch (err) {
     const b = document.getElementById("wasmBadge");
