@@ -9,3 +9,4 @@ fn main() -> i32 {
     let copia: i32 = move(recurso);
     return recurso;
 }
+

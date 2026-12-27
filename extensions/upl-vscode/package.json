@@ -1,8 +1,8 @@
 {
     "name": "upl-lang",
     "displayName": "Universal Polyglot Layer (UPL)",
-    "description": "Soporte de lenguaje para UPL+ v3.0.0: resaltado UTF-8 en 13 idiomas, snippets, cliente LSP (upl_lsp.exe) con diagnosticos en vivo y comandos UPLC.",
-    "version": "3.0.0",
+    "description": "Soporte oficial UPL+ v3.3.0 para Antigravity IDE / VS Code: resaltado UTF-8 en 13 idiomas (incl. var/sea/let), snippets (incl. std.ffi), imports con punto std.*, cliente LSP (upl_lsp.exe) y comandos UPLC.",
+    "version": "3.3.0",
     "publisher": "noxferion",
     "icon": "images/icon.png",
     "main": "./extension.js",

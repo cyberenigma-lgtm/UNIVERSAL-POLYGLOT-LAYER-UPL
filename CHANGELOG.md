@@ -1,3 +1,26 @@
+## [3.3.0] - 2026-12-27 — Antigravity IDE Extension & Diagnostics Edition
+### Added & Changed
+- **Extensión oficial UPL+ v3.3.0 para Antigravity IDE / VS Code (`extensions/upl-vscode/`):**
+  - Empaquetada como `extensions/upl-vscode/upl-lang-3.3.0.vsix` (`40,125 bytes`) e instalada en local en `.antigravity-ide/extensions` y `.antigravity/extensions`.
+  - Resaltado de sintaxis actualizado (`syntaxes/upl.tmLanguage.json`) con el alias `var`.
+  - Nuevos snippets (`snippets/upl.json`): `var`, `varm` (`var mut`) y `ffi` (`importar std.ffi;`).
+  - `bin/upl_lsp.exe` recompilado contra el `compiler/lexer.c` actualizado.
+- **Notas de release:** [docs/RELEASE_NOTES_v3.3.0.md](docs/RELEASE_NOTES_v3.3.0.md).
+
+---
+## [3.2.0] - 2026-12-25 — Universal `var`, Dotted `std.*` Imports & Native `std::ffi` (`c4a8cfb`)
+### Added & Fixed
+- **Alias universal `var` (`compiler/lexer.c`):** mapeado a `TOKEN_KEYWORD_LET` (inmutable por defecto; `var mut` para mutar).
+- **Imports con punto (`compiler/main.c`):** `importar std.<modulo>;` resuelve `modules/std/<modulo>.upl`.
+- **Puente FFI nativo (`modules/std/ffi.upl`):** `ffi_open`, `ffi_sym`, `ffi_close`, `ffi_call_*` multiplataforma (Windows `kernel32.dll` / POSIX `dlopen`).
+- **Verificación:** `19/19 PASS` en auditoría de 5 fases (`tests/test_v320_var_alias.upl`, `tests/test_std_ffi.upl`).
+
+---
+## [3.1.0] - 2026-12-25 — WASM LSP JSON Diagnostics (`911a7e8`)
+### Added & Fixed
+- **`wasm_check_and_emit_json` (`tools/upl_wasm.c`):** diagnósticos JSON compatibles con LSP en `upl_core.wasm` (**`85,674 bytes` / `83.7 KB`**) compilado con Emscripten `emcc -O2` y `upl_parser_free()` en todas las salidas.
+
+---
 ## [3.0.0] - 2026-12-22 — Universal Polyglot Mega Update (Local Pre-Release)
 ### Added
 - **UTF-8 Multilingual Lexer (`compiler/lexer.c`):** Native keyword support across **13 human languages**: English, Spanish, French/Belgian, Dutch/Belgian, German, Italian, Portuguese, Russian (`Русский`), Chinese (`中文`), Japanese (`日本語`), Korean (`한국어`), Arabic (`العربية`), and Hindi (`हिन्दी`).

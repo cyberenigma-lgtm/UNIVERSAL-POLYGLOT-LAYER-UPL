@@ -40,3 +40,21 @@ pub fn resultado_desenvolver_o(r: Resultado, por_defecto: i64) -> i64 {
     }
     retornar por_defecto;
 }
+
+pub fn resultado_es_err(r: Resultado) -> bool {
+    retornar !r.es_exito;
+}
+
+pub fn resultado_error_o(r: Resultado, por_defecto: i32) -> i32 {
+    if (!r.es_exito) {
+        retornar r.codigo_error;
+    }
+    retornar por_defecto;
+}
+
+pub fn resultado_o_respaldo(r: Resultado, respaldo: Resultado) -> Resultado {
+    if (r.es_exito) {
+        retornar r;
+    }
+    retornar respaldo;
+}

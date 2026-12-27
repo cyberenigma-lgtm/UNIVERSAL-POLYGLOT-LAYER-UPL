@@ -1,0 +1,39 @@
+// ============================================================================
+// TEST SUITE: modules/std/result.upl (Deterministic errors, zero exceptions)
+// ============================================================================
+importar std.result;
+
+embed {
+#include <stdio.h>
+}
+
+funcion dividir_seguro(a: i64, b: i64) -> Resultado {
+    si (b == 0) {
+        retornar resultado_err(-1);
+    }
+    retornar resultado_ok(a / b);
+}
+
+funcion main() -> i32 {
+    var r_ok: Resultado = dividir_seguro(42, 6);
+    var r_err: Resultado = dividir_seguro(42, 0);
+    var r_fb: Resultado = resultado_o_respaldo(r_err, resultado_ok(99));
+
+    si (!resultado_es_ok(r_ok)) { retornar 1; }
+    si (resultado_es_err(r_ok)) { retornar 2; }
+    si (resultado_desenvolver_o(r_ok, -1) != 7) { retornar 3; }
+
+    si (resultado_es_ok(r_err)) { retornar 4; }
+    si (!resultado_es_err(r_err)) { retornar 5; }
+    si (resultado_error_o(r_err, 0) != -1) { retornar 6; }
+    si (resultado_desenvolver_o(r_err, 123) != 123) { retornar 7; }
+
+    si (!resultado_es_ok(r_fb)) { retornar 8; }
+    si (resultado_desenvolver_o(r_fb, 0) != 99) { retornar 9; }
+
+    embed {
+        printf("[PASS] std::result zero-exception test OK | 42/6=7 | div0=-1 | fallback=99\n");
+    }
+    retornar 0;
+}
+

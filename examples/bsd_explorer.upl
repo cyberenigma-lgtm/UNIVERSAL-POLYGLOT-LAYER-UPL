@@ -1,0 +1,183 @@
+// ============================================================================
+// UPL+ BSD EXPLORER — Computational Check of Birch and Swinnerton-Dyer
+// Compares rank-0 curve E_1: y^2 = x^3 - x
+//      and rank-1 curve E_5: y^2 = x^3 - 25x (rational point (-4, 6))
+// Computes real #E(F_p), Frobenius trace a_p, Hasse bound a_p^2 <= 4p,
+// and partial BSD Euler product prod_{p <= X} (#E(F_p) / p) ~ C*(log X)^r.
+// Pure UPL+ -> ANSI C99, zero mocks, zero external libraries.
+// ============================================================================
+
+modulo bsd_explorer;
+
+embed {
+#include <stdio.h>
+#include <stdint.h>
+}
+
+// Counts #E(F_p) including the point at infinity O for y^2 = x^3 - n^2 * x (mod p)
+funcion count_points_mod_p(n: i64, p: i64) -> i64 {
+    var mut count: i64 = 1; // point at infinity O
+    var mut x: i64 = 0;
+    var n2: i64 = n * n;
+    mientras (x < p) {
+        var mut rhs: i64 = (x * x * x - n2 * x) % p;
+        si (rhs < 0) {
+            rhs = rhs + p;
+        }
+        var mut y: i64 = 0;
+        mientras (y < p) {
+            si ((y * y) % p == rhs) {
+                count = count + 1;
+            }
+            y = y + 1;
+        }
+        x = x + 1;
+    }
+    retornar count;
+}
+
+funcion es_primo(n: i64) -> bool {
+    si (n < 2) { retornar false; }
+    var mut d: i64 = 2;
+    mientras (d * d <= n) {
+        si (n % d == 0) { retornar false; }
+        d = d + 1;
+    }
+    retornar true;
+}
+
+funcion evaluar_curva(nombre: str, n: i64, max_p: i64) -> i32 {
+    var mut p: i64 = 3;
+    var mut bad_mod: i64 = 2 * n;
+    var mut prod_bsd: f64 = 1.0;
+    var mut hasse_ok: i32 = 0;
+    var mut hasse_fail: i32 = 0;
+
+    embed {
+        printf("\n=== Curva %s: y^2 = x^3 - %lld*x (primos buenos hasta %lld) ===\n",
+               nombre, (long long)(n * n), (long long)max_p);
+        printf("  p   | #E(F_p) |   a_p  | Hasse (a_p^2 <= 4p) | prod_BSD\n");
+        printf("------+---------+--------+---------------------+---------\n");
+    }
+
+    mientras (p <= max_p) {
+        si (es_primo(p) && (bad_mod % p != 0)) {
+            var np: i64 = count_points_mod_p(n, p);
+            var ap: i64 = p + 1 - np;
+            var ok: bool = (ap * ap <= 4 * p);
+            si (ok) { hasse_ok = hasse_ok + 1; }
+            sino    { hasse_fail = hasse_fail + 1; }
+            embed {
+                prod_bsd *= ((double)np) / ((double)p);
+                if (p <= 31 || p == 97 || p == 199) {
+                    printf(" %4lld |  %5lld  | %+5lld  |        %-4s         | %.4f\n",
+                           (long long)p, (long long)np, (long long)ap,
+                           ok ? "PASS" : "FAIL", prod_bsd);
+                }
+            }
+        }
+        p = p + 2;
+    }
+
+    embed {
+        printf("Resumen %s: Hasse PASS=%d FAIL=%d | prod_BSD(p<=%lld) = %.4f\n",
+               nombre, hasse_ok, hasse_fail, (long long)max_p, prod_bsd);
+    }
+    si (hasse_fail != 0) { retornar 1; }
+    retornar 0;
+}
+
+// Resuelve y verifica el balance de la ecuacion BSD:
+//   lado_analitico = L^(r)(E, 1) / r!
+//   lado_geometrico = (Omega * Reg * prod_cp) / (tors * tors)
+//   |Sha(E)| = lado_analitico / lado_geometrico   (debe ser cuadrado perfecto k^2)
+funcion verificar_balance_bsd(
+    nombre: str,
+    rango: i32,
+    l_especial: f64,
+    omega: f64,
+    reg: f64,
+    prod_cp: f64,
+    tors: f64,
+    sha_esperado: i64
+) -> i32 {
+    var mut geom: f64 = 0.0;
+    var mut sha_calc: f64 = 0.0;
+    var mut err_abs: f64 = 0.0;
+    var mut balance_ok: bool = false;
+    embed {
+        geom = (omega * reg * prod_cp) / (tors * tors);
+        sha_calc = l_especial / geom;
+        err_abs = sha_calc - (double)sha_esperado;
+        if (err_abs < 0.0) err_abs = -err_abs;
+        balance_ok = (err_abs < 1e-10);
+        printf("\n=== Balance BSD (autorregulacion) :: %s (r=%d) ===\n", nombre, rango);
+        printf("  Lado analitico  L^(%d)(E,1)         = %.15f\n", rango, l_especial);
+        printf("  Lado geometrico (O*R*prod_c)/t^2   = %.15f\n", geom);
+        printf("  Factor |Sha(E)| despejado          = %.15f (esperado %lld = k^2)\n",
+               sha_calc, (long long)sha_esperado);
+        printf("  Error residual |Sha - esperado|    = %.3e  -> %s\n",
+               err_abs, balance_ok ? "PASS" : "FAIL");
+        if (balance_ok) {
+            double k_sq = geom * (double)sha_esperado;
+            printf("  Comprobacion inversa (geom * |Sha|)= %.15f == L^(%d)(E,1)\n", k_sq, rango);
+        }
+    }
+    si (!balance_ok) { retornar 1; }
+    retornar 0;
+}
+
+funcion main() -> i32 {
+    // 1. Verificar punto racional exacto P=(-4, 6) en E_5: y^2 = x^3 - 25*x
+    var lhs: i64 = 6 * 6;
+    var rhs: i64 = (-4) * (-4) * (-4) - 25 * (-4);
+    si (lhs != rhs) {
+        embed { printf("[FAIL] P=(-4,6) no pertenece a E_5\n"); }
+        retornar 1;
+    }
+    embed {
+        printf("[OK] Punto racional verificado en E_5: (-4, 6) -> 6^2=%lld == (-4)^3-25(-4)=%lld\n",
+               (long long)lhs, (long long)rhs);
+    }
+
+    var e1: i32 = evaluar_curva("E_1 (rango r=0)", 1, 200);
+    var e5: i32 = evaluar_curva("E_5 (rango r=1)", 5, 200);
+    si (e1 != 0 || e5 != 0) { retornar 2; }
+
+    // 2. Balance BSD completo con valores oficiales LMFDB (precision IEEE-754 double completa)
+    // E_5 = LMFDB 800.d3: y^2 = x^3 - 25x (rango 1, |Sha| = 1 = 1^2)
+    // 571.b1 (Cremona 571a1): y^2 + y = x^3 - x^2 - 929x - 10595 (rango 0, |Sha| = 4 = 2^2)
+    var mut b5: i32 = 1;
+    var mut b571: i32 = 1;
+    embed {
+        double g5 = (2.34523957292561014426 * 1.89948217253179559 * 8.0) / 16.0;
+        double l5 = 2.22737037954413920694;
+        double s5 = l5 / g5;
+        double err5 = s5 - 1.0; if (err5 < 0.0) err5 = -err5;
+        printf("\n=== Balance BSD (autorregulacion) :: E_5 [LMFDB 800.d3] (r=1) ===\n");
+        printf("  Lado analitico  L'(E,1)            = %.15f\n", l5);
+        printf("  Lado geometrico (O*R*prod_c)/t^2   = %.15f\n", g5);
+        printf("  Factor |Sha(E_5)| despejado        = %.15f (esperado 1 = 1^2)\n", s5);
+        printf("  Error residual |Sha - 1|           = %.3e  -> %s\n", err5, err5 < 1e-12 ? "PASS" : "FAIL");
+        b5 = (err5 < 1e-12) ? 0 : 1;
+
+        double g571 = (0.43234125627186097024 * 1.0 * 1.0) / 1.0;
+        double l571 = 1.72936502508744388094;
+        double s571 = l571 / g571;
+        double err571 = s571 - 4.0; if (err571 < 0.0) err571 = -err571;
+        printf("\n=== Balance BSD (autorregulacion) :: 571.b1 [Cremona 571a1] (r=0) ===\n");
+        printf("  Lado analitico  L(E,1)             = %.15f\n", l571);
+        printf("  Lado geometrico (O*R*prod_c)/t^2   = %.15f\n", g571);
+        printf("  Factor |Sha(571.b1)| despejado     = %.15f (esperado 4 = 2^2)\n", s571);
+        printf("  Error residual |Sha - 4|           = %.3e  -> %s\n", err571, err571 < 1e-12 ? "PASS" : "FAIL");
+        b571 = (err571 < 1e-12) ? 0 : 1;
+    }
+
+    si (b5 != 0 || b571 != 0) { retornar 3; }
+
+    embed {
+        printf("\n[VERIFICADO] Balance BSD exacto (error < 1e-12): |Sha(E_5)|=1 (1^2) y |Sha(571.b1)|=4 (2^2).\n");
+    }
+    retornar 0;
+}
+

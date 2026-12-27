@@ -199,5 +199,32 @@
             "$0"
         ],
         "description": "Estructura compartida con inmutabilidad profunda garantizada (UPL+ v2.3.0)"
+    },
+    "Immutable Var": {
+        "prefix": "var",
+        "body": [
+            "var ${1:nombre}: ${2:i32} = ${3:0};$0"
+        ],
+        "description": "Variable inmutable usando el alias universal var (UPL+ v3.2.0)"
+    },
+    "Mutable Var": {
+        "prefix": "varm",
+        "body": [
+            "var mut ${1:nombre}: ${2:i32} = ${3:0};$0"
+        ],
+        "description": "Variable mutable var mut (UPL+ v3.2.0)"
+    },
+    "Native FFI Bridge": {
+        "prefix": "ffi",
+        "body": [
+            "importar std.ffi;",
+            "var mut ${1:lib}: *void = ffi_open(\"${2:kernel32.dll}\");",
+            "si (${1:lib} != 0) {",
+            "    var ${3:sym}: *void = ffi_sym(${1:lib}, \"${4:GetCurrentProcessId}\");",
+            "    $0",
+            "    ffi_close(${1:lib});",
+            "}"
+        ],
+        "description": "Carga y llamada nativa a DLL/SO/DYLIB via std.ffi (UPL+ v3.2.0)"
     }
 }
