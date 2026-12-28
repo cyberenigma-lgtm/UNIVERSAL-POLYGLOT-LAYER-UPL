@@ -2,6 +2,10 @@
 
 # UPL+: Universal Polyglot Layer Plus
 
+<p align="center">
+  <img src="docs/release_v3.4.0/upl_v340_showcase.gif" alt="UPL+ v3.4.0 — Zero-Dependency C99, GLSL & 50-77 KB Binaries Showcase" width="100%"/>
+</p>
+
 **The lightweight polyglot coexistence layer — 13 human languages, deterministic ANSI C99, native FFI, and `83.7 KB` WebAssembly.**
 
 > *UPL+ was not created to force everything into English or replace your languages — it is the optimization layer that lets them all coexist and compile to the same clean C99/WASM binary.*
