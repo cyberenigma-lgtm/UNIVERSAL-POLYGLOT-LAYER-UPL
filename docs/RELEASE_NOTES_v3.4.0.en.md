@@ -1,6 +1,6 @@
 # UPL+ v3.4.0 — Polyglot Coexistence, 64B Hardware Arena, Runtime ABI & Strict C99
 
-> **Status:** Built and verified **locally** (`2026-12-27`). **NOT published yet** to GitHub.
+> **Status:** **Published on GitHub (`v3.4.0`)** · Commit `db70717`.
 > **Languages:** [Español](RELEASE_NOTES_v3.4.0.md) · **English**
 > **PDF Dossier:** [ES](UPL_v3.4.0_Technical_Dossier.pdf) · [EN](UPL_v3.4.0_Technical_Dossier.en.pdf)
 

@@ -6,13 +6,13 @@
 
 > *UPL+ was not created to force everything into English or replace your languages — it is the optimization layer that lets them all coexist and compile to the same clean C99/WASM binary.*
 
-**Author:** José Manuel Moreno (*Noxferion*) · **Version:** `3.3.0` (local `v3.4.0` release kit ready — not yet published)
+**Author:** José Manuel Moreno (*Noxferion*) · **Version:** `3.4.0` (published — active work on `v3.5-beta`)
 
-> **New in local `v3.4.0`:** [Release Notes (ES)](docs/RELEASE_NOTES_v3.4.0.md) · [Release Notes (EN)](docs/RELEASE_NOTES_v3.4.0.en.md) · [Games & GPU Showcase (ES)](docs/SHOWCASE_GAMES_v3.4.0.md) · [Games & GPU Showcase (EN)](docs/SHOWCASE_GAMES_v3.4.0.en.md) · [PDF Dossier (ES)](docs/UPL_v3.4.0_Technical_Dossier.pdf) · [PDF Dossier (EN)](docs/UPL_v3.4.0_Technical_Dossier.en.pdf)
+> **New in `v3.4.0`:** [Release Notes (ES)](docs/RELEASE_NOTES_v3.4.0.md) · [Release Notes (EN)](docs/RELEASE_NOTES_v3.4.0.en.md) · [Games & GPU Showcase (ES)](docs/SHOWCASE_GAMES_v3.4.0.md) · [Games & GPU Showcase (EN)](docs/SHOWCASE_GAMES_v3.4.0.en.md) · [PDF Dossier (ES)](docs/UPL_v3.4.0_Technical_Dossier.pdf) · [PDF Dossier (EN)](docs/UPL_v3.4.0_Technical_Dossier.en.pdf)
 
 [![CI Native Tests](https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/actions/workflows/ci.yml)
 [![Interactive Playground](https://img.shields.io/badge/Playground-Live%20WASM%20(83.7%20KB)-0284c7.svg)](https://cyberenigma-lgtm.github.io/UNIVERSAL-POLYGLOT-LAYER-UPL/)
-[![Release: v3.3.0](https://img.shields.io/badge/Release-v3.3.0-blue.svg)](https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/releases/tag/v3.3.0)
+[![Release: v3.4.0](https://img.shields.io/badge/Release-v3.4.0-blue.svg)](https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/releases/tag/v3.4.0)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![ASan/UBSan/LSan](https://img.shields.io/badge/Sanitizers-ASan%20%2B%20UBSan%20%2B%20LSan-brightgreen.svg)](.github/workflows/ci.yml)
 [![Verification Suite](https://img.shields.io/badge/Tests-8%2F8%20Suites%20PASS-brightgreen.svg)](docs/SUITE_DE_PRUEBAS.md)

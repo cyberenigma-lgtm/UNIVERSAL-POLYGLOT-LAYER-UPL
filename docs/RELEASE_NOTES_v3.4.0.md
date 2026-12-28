@@ -1,6 +1,6 @@
 # UPL+ v3.4.0 — Convivencia Políglota, Arena 64 B, Runtime ABI y Verificación Estricta
 
-> **Estado:** Preparada y verificada **en local** (`2026-12-27`). **NO publicada todavía** en GitHub.
+> **Estado:** **Publicada en GitHub (`v3.4.0`)** · Commit `db70717`.
 > **Idiomas:** **Español** · [English](RELEASE_NOTES_v3.4.0.en.md)
 > **Dossier PDF:** [ES](UPL_v3.4.0_Technical_Dossier.pdf) · [EN](UPL_v3.4.0_Technical_Dossier.en.pdf)
 
