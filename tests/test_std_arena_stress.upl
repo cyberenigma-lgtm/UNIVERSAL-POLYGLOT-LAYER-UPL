@@ -1,0 +1,122 @@
+// ============================================================================
+// BREAKPOINT & STRESS TEST: modules/std/arena.upl
+// Tests edge cases, NULL safety, integer overflow, exact-fit boundaries,
+// zero-init after reset, invalid restores, and 10,000 reuse cycles.
+// ============================================================================
+importar std.arena;
+
+embed {
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+}
+
+funcion main() -> i32 {
+    // 1. Zero-capacity arena must fail safely
+    si (arena_crear(0) != 0) { retornar 1; }
+
+    // 2. NULL-safety across every API function
+    si (arena_alloc(0, 64, 8) != 0) { retornar 2; }
+    si (arena_marcar(0) != 0) { retornar 3; }
+    si (arena_restaurar(0, 0)) { retornar 4; }
+    si (arena_reset(0)) { retornar 5; }
+    si (arena_usado(0) != 0) { retornar 6; }
+    si (arena_capacidad(0) != 0) { retornar 7; }
+    si (arena_restante(0) != 0) { retornar 8; }
+    si (arena_pico(0) != 0) { retornar 9; }
+    si (arena_destruir(0)) { retornar 10; }
+
+    // 3. Exact-fit boundary (64 B arena, 64 B alloc OK, +1 B must fail)
+    var exact: *void = arena_crear(64);
+    si (exact == 0) { retornar 11; }
+    si (arena_alloc(exact, 0, 8) != 0) { retornar 12; }
+    var full: *void = arena_alloc(exact, 64, 1);
+    si (full == 0) { retornar 13; }
+    si (arena_restante(exact) != 0) { retornar 14; }
+    si (arena_alloc(exact, 1, 1) != 0) { retornar 15; }
+    si (!arena_destruir(exact)) { retornar 16; }
+
+    // 4. Integer overflow & huge alignment guards
+    var ar: *void = arena_crear(1024);
+    si (ar == 0) { retornar 17; }
+    var mut overflow_fail: i32 = 0;
+    embed {
+        if (arena_alloc(ar, UINT64_MAX, 8) != NULL) overflow_fail = 1;
+        if (arena_alloc(ar, UINT64_MAX - 7, 16) != NULL) overflow_fail = 2;
+        if (arena_alloc(ar, 16, UINT64_MAX) != NULL) overflow_fail = 3;
+        if (arena_alloc(ar, 16, (uint64_t)1 << 63) != NULL) overflow_fail = 4;
+    }
+    si (overflow_fail != 0) {
+        arena_destruir(ar);
+        retornar 20 + overflow_fail;
+    }
+    si (arena_usado(ar) != 0) { retornar 25; }
+
+    // 5. Non-power-of-two alignments (3, 5, 7, 13)
+    var np1: *void = arena_alloc(ar, 1, 3);
+    var np2: *void = arena_alloc(ar, 1, 5);
+    var np3: *void = arena_alloc(ar, 1, 7);
+    var np4: *void = arena_alloc(ar, 1, 13);
+    si (np1 == 0 || np2 == 0 || np3 == 0 || np4 == 0) { retornar 26; }
+
+    // 6. Invalid restore (checkpoint > current offset) must fail cleanly
+    var cur: u64 = arena_usado(ar);
+    si (arena_restaurar(ar, cur + 1)) { retornar 27; }
+    si (arena_usado(ar) != cur) { retornar 28; }
+
+    // 7. Zero-init guarantee after reset
+    arena_reset(ar);
+    var dirty: *void = arena_alloc(ar, 128, 8);
+    si (dirty == 0) { retornar 29; }
+    embed {
+        memset(dirty, 0xAB, 128);
+    }
+    arena_reset(ar);
+    var clean: *void = arena_alloc(ar, 128, 8);
+    var mut dirty_found: i32 = 0;
+    embed {
+        unsigned char *bytes = (unsigned char*)clean;
+        for (size_t i = 0; i < 128; i++) {
+            if (bytes[i] != 0) { dirty_found = 1; break; }
+        }
+    }
+    si (dirty_found != 0) { retornar 30; }
+
+    // 8. Alignment check relative to arena base & 10,000 reset/alloc cycles
+    var mut cycle_fail: i32 = 0;
+    embed {
+        for (int i = 0; i < 10000; i++) {
+            arena_reset(ar);
+            void *a = arena_alloc(ar, 17, 1);
+            void *b = arena_alloc(ar, 33, 64);
+            if (!a || !b) { cycle_fail = 1; break; }
+            ptrdiff_t rel = (uint8_t*)b - (uint8_t*)a;
+            if (rel != 64) { cycle_fail = 2; break; }
+            if (arena_usado(ar) != 97) { cycle_fail = 3; break; }
+        }
+    }
+    si (cycle_fail != 0) {
+        arena_destruir(ar);
+        retornar 40 + cycle_fail;
+    }
+
+    var pico_final: u64 = arena_pico(ar);
+    si (!arena_destruir(ar)) { retornar 50; }
+
+    // 9. Verify real hardware pointer alignment catch:
+    // Report whether malloc base satisfies 64-byte alignment (known real breakpoint!)
+    var mut ptr_mod64: u64 = 0;
+    var ar2: *void = arena_crear(256);
+    embed {
+        void *p64 = arena_alloc(ar2, 16, 64);
+        ptr_mod64 = (uint64_t)((uintptr_t)p64 % 64);
+    }
+    arena_destruir(ar2);
+    si (ptr_mod64 != 0) { retornar 51; }
+
+    embed {
+        printf("[PASS] std::arena stress OK | 10,000 cycles | peak=%llu B | p64%%64=%llu (hw aligned)\n",
+               (unsigned long long)pico_final, (unsigned long long)ptr_mod64);
+    }
+    retornar 0;
+}

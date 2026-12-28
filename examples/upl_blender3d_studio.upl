@@ -1,0 +1,403 @@
+// ============================================================================
+// UPL+ v3.4.0 — UPL 3D STUDIO (Blender-Style Live SDF Scene Editor!)
+// ============================================================================
+// Zero SDL. Zero GLFW. Zero GLEW. Zero GLAD. Zero assets. (< 65 KB!)
+// Pure UPL+ + Win32 WGL + OpenGL 3.3 Core / GLSL 330 live 3D editor:
+//   - Blender-style dark viewport with infinite grid & red/blue axes
+//   - Up to 16 live editable 3D objects (Sphere, Cube, Torus, Cyl, Cone)
+//   - Smooth organic boolean blending [B] (Sculpt / Metaball mode!)
+//   - 8 PBR materials [M] (Clay, Gold, Chrome, Red, Cyan, Emerald, Dark, Glow)
+//   - Live export [P] -> saves exact scene to examples\upl_scene_export.txt!
+// Controls:
+//   Drag=Orbit | Wheel=Zoom | TAB=Select | N=New Obj | DEL=Delete
+//   WASD=Move XZ | R/F=Move Y | U/J=Scale | 1-5=Shape | M=Mat | B=Blend
+//   G=Floor Mirror | P=Export Scene | ESC=Exit
+// ============================================================================
+
+package upl_blender3d_studio;
+
+def studio_w() -> i32 { return 1280; }
+func studio_h() -> i32 { return 720; }
+
+embed {
+#if defined(_WIN32)
+#include <windows.h>
+#include <GL/gl.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#ifndef GL_VERTEX_SHADER
+#define GL_VERTEX_SHADER   0x8B31
+#define GL_FRAGMENT_SHADER 0x8B30
+#define GL_COMPILE_STATUS  0x8B81
+#define GL_ARRAY_BUFFER    0x8892
+#define GL_STATIC_DRAW     0x88E4
+#endif
+
+typedef char GLchar;
+typedef ptrdiff_t GLsizeiptr;
+
+typedef GLuint (APIENTRY *PFN_glCreateShader)(GLenum);
+typedef void   (APIENTRY *PFN_glShaderSource)(GLuint, GLsizei, const GLchar* const*, const GLint*);
+typedef void   (APIENTRY *PFN_glCompileShader)(GLuint);
+typedef void   (APIENTRY *PFN_glGetShaderiv)(GLuint, GLenum, GLint*);
+typedef void   (APIENTRY *PFN_glGetShaderInfoLog)(GLuint, GLsizei, GLsizei*, GLchar*);
+typedef GLuint (APIENTRY *PFN_glCreateProgram)(void);
+typedef void   (APIENTRY *PFN_glAttachShader)(GLuint, GLuint);
+typedef void   (APIENTRY *PFN_glLinkProgram)(GLuint);
+typedef void   (APIENTRY *PFN_glUseProgram)(GLuint);
+typedef void   (APIENTRY *PFN_glDeleteShader)(GLuint);
+typedef void   (APIENTRY *PFN_glGenVertexArrays)(GLsizei, GLuint*);
+typedef void   (APIENTRY *PFN_glBindVertexArray)(GLuint);
+typedef void   (APIENTRY *PFN_glGenBuffers)(GLsizei, GLuint*);
+typedef void   (APIENTRY *PFN_glBindBuffer)(GLenum, GLuint);
+typedef void   (APIENTRY *PFN_glBufferData)(GLenum, GLsizeiptr, const void*, GLenum);
+typedef void   (APIENTRY *PFN_glEnableVertexAttribArray)(GLuint);
+typedef void   (APIENTRY *PFN_glVertexAttribPointer)(GLuint, GLint, GLenum, GLboolean, GLsizei, const void*);
+typedef GLint  (APIENTRY *PFN_glGetUniformLocation)(GLuint, const GLchar*);
+typedef void   (APIENTRY *PFN_glUniform1f)(GLint, GLfloat);
+typedef void   (APIENTRY *PFN_glUniform1i)(GLint, GLint);
+typedef void   (APIENTRY *PFN_glUniform2f)(GLint, GLfloat, GLfloat);
+typedef void   (APIENTRY *PFN_glUniform4fv)(GLint, GLsizei, const GLfloat*);
+
+static PFN_glCreateShader p_glCreateShader;
+static PFN_glShaderSource p_glShaderSource;
+static PFN_glCompileShader p_glCompileShader;
+static PFN_glGetShaderiv p_glGetShaderiv;
+static PFN_glGetShaderInfoLog p_glGetShaderInfoLog;
+static PFN_glCreateProgram p_glCreateProgram;
+static PFN_glAttachShader p_glAttachShader;
+static PFN_glLinkProgram p_glLinkProgram;
+static PFN_glUseProgram p_glUseProgram;
+static PFN_glDeleteShader p_glDeleteShader;
+static PFN_glGenVertexArrays p_glGenVertexArrays;
+static PFN_glBindVertexArray p_glBindVertexArray;
+static PFN_glGenBuffers p_glGenBuffers;
+static PFN_glBindBuffer p_glBindBuffer;
+static PFN_glBufferData p_glBufferData;
+static PFN_glEnableVertexAttribArray p_glEnableVertexAttribArray;
+static PFN_glVertexAttribPointer p_glVertexAttribPointer;
+static PFN_glGetUniformLocation p_glGetUniformLocation;
+static PFN_glUniform1f p_glUniform1f;
+static PFN_glUniform1i p_glUniform1i;
+static PFN_glUniform2f p_glUniform2f;
+static PFN_glUniform4fv p_glUniform4fv;
+
+static int load_gl(void) {
+    #define L(f) p_##f = (PFN_##f)(uintptr_t)wglGetProcAddress(#f); if (!p_##f) return 0;
+    L(glCreateShader) L(glShaderSource) L(glCompileShader) L(glGetShaderiv)
+    L(glGetShaderInfoLog) L(glCreateProgram) L(glAttachShader) L(glLinkProgram)
+    L(glUseProgram) L(glDeleteShader) L(glGenVertexArrays) L(glBindVertexArray)
+    L(glGenBuffers) L(glBindBuffer) L(glBufferData) L(glEnableVertexAttribArray)
+    L(glVertexAttribPointer) L(glGetUniformLocation) L(glUniform1f) L(glUniform1i)
+    L(glUniform2f) L(glUniform4fv)
+    #undef L
+    return 1;
+}
+
+static const char *VERT_SRC =
+    "#version 330 core\n"
+    "layout(location=0) in vec2 aPos;\n"
+    "void main(){ gl_Position=vec4(aPos,0.0,1.0); }\n";
+
+static const char *FRAG_SRC =
+    "#version 330 core\n"
+    "out vec4 FragColor;\n"
+    "uniform vec2 uRes;\n"
+    "uniform float uTime;\n"
+    "uniform vec2 uOrbit;\n"
+    "uniform float uZoom;\n"
+    "uniform int uCount;\n"
+    "uniform int uSel;\n"
+    "uniform int uBlend;\n"
+    "uniform int uMirror;\n"
+    "uniform vec4 uPos[16];  /* xyz=pos, w=scale */\n"
+    "uniform vec4 uMeta[16]; /* x=shape(0..4), y=mat(0..7) */\n"
+    "\n"
+    "float smin(float a, float b, float k){ float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0); return mix(b,a,h)-k*h*(1.0-h); }\n"
+    "float sdShape(vec3 p, float sc, float sh){\n"
+    "  p /= max(sc, 0.1);\n"
+    "  float d = length(p) - 0.85;\n"
+    "  if(sh > 0.5 && sh < 1.5){ vec3 q=abs(p)-vec3(0.68); d=length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0)-0.08; }\n"
+    "  else if(sh > 1.5 && sh < 2.5){ vec2 t=vec2(length(p.xz)-0.72, p.y); d=length(t)-0.26; }\n"
+    "  else if(sh > 2.5 && sh < 3.5){ vec2 c=abs(vec2(length(p.xz),p.y))-vec2(0.58,0.82); d=min(max(c.x,c.y),0.0)+length(max(c,0.0))-0.04; }\n"
+    "  else if(sh > 3.5){ float q=length(p.xz); d=max(dot(normalize(vec2(1.4,0.85)),vec2(q,p.y-0.85)), -p.y-0.65); }\n"
+    "  return d * max(sc, 0.1);\n"
+    "}\n"
+    "\n"
+    "vec2 map(vec3 p){\n"
+    "  vec2 res = vec2(1e6, -1.0);\n"
+    "  for(int i=0; i<16; i++){\n"
+    "    if(i >= uCount) break;\n"
+    "    float d = sdShape(p - uPos[i].xyz, uPos[i].w, uMeta[i].x);\n"
+    "    if(uBlend > 0 && res.y >= 0.0){\n"
+    "      float nd = smin(res.x, d, 0.42);\n"
+    "      float mat = (d < res.x) ? float(i) : res.y;\n"
+    "      res = vec2(nd, mat);\n"
+    "    } else if(d < res.x){\n"
+    "      res = vec2(d, float(i));\n"
+    "    }\n"
+    "  }\n"
+    "  return res;\n"
+    "}\n"
+    "\n"
+    "vec3 calcNormal(vec3 p){\n"
+    "  vec2 e=vec2(0.008,-0.008);\n"
+    "  return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);\n"
+    "}\n"
+    "\n"
+    "vec3 skyStudio(vec3 rd){\n"
+    "  float y = clamp(rd.y*0.5+0.5, 0.0, 1.0);\n"
+    "  vec3 col = mix(vec3(0.11, 0.12, 0.14), vec3(0.20, 0.22, 0.26), y);\n"
+    "  vec3 l1 = normalize(vec3(0.6, 0.75, 0.5));\n"
+    "  col += vec3(1.0, 0.96, 0.90) * pow(max(dot(rd, l1), 0.0), 40.0) * 0.65;\n"
+    "  return col;\n"
+    "}\n"
+    "\n"
+    "vec3 shadeMat(vec3 p, vec3 n, vec3 rd, int idx){\n"
+    "  int m = int(uMeta[idx].y + 0.5);\n"
+    "  vec3 l1 = normalize(vec3(0.65, 0.80, 0.48));\n"
+    "  vec3 l2 = normalize(vec3(-0.7, 0.35, -0.5));\n"
+    "  float d1 = max(dot(n, l1), 0.0), d2 = max(dot(n, l2), 0.0);\n"
+    "  float spec = pow(max(dot(reflect(-l1, n), -rd), 0.0), 64.0);\n"
+    "  float fres = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);\n"
+    "  vec3 ref = skyStudio(reflect(rd, n));\n"
+    "  vec3 base = vec3(0.58, 0.58, 0.60); float metal = 0.05; float glow = 0.0;\n"
+    "  if(m==1){ base=vec3(0.95, 0.74, 0.24); metal=0.92; }\n"
+    "  else if(m==2){ base=vec3(0.88, 0.90, 0.94); metal=0.98; }\n"
+    "  else if(m==3){ base=vec3(0.86, 0.12, 0.14); metal=0.45; }\n"
+    "  else if(m==4){ base=vec3(0.14, 0.78, 0.96); metal=0.35; }\n"
+    "  else if(m==5){ base=vec3(0.14, 0.78, 0.36); metal=0.28; }\n"
+    "  else if(m==6){ base=vec3(0.10, 0.11, 0.13); metal=0.65; }\n"
+    "  else if(m==7){ base=vec3(0.20, 0.88, 1.0); glow=1.3; }\n"
+    "  vec3 col = base*(0.24 + 0.85*d1 + 0.32*d2)*(1.0-metal*0.4) + ref*(metal*0.72 + fres*0.45) + spec*(1.0 + metal*1.5) + base*glow;\n"
+    "  /* Blender-style orange selection rim highlight on active object! */\n"
+    "  if(idx == uSel) col += vec3(1.0, 0.52, 0.08) * pow(1.0 - max(dot(n, -rd), 0.0), 2.5) * 1.15;\n"
+    "  return col;\n"
+    "}\n"
+    "\n"
+    "void main(){\n"
+    "  vec2 uv = (gl_FragCoord.xy - 0.5*uRes) / uRes.y;\n"
+    "  float yaw = uOrbit.x, pitch = clamp(uOrbit.y, 0.06, 1.45);\n"
+    "  vec3 ta = vec3(0.0, 0.9, 0.0);\n"
+    "  vec3 ro = ta + vec3(cos(yaw)*cos(pitch), sin(pitch), sin(yaw)*cos(pitch))*uZoom;\n"
+    "  vec3 ww=normalize(ta-ro), uu=normalize(cross(ww,vec3(0,1,0))), vv=cross(uu,ww);\n"
+    "  vec3 rd=normalize(uv.x*uu + uv.y*vv + 1.55*ww);\n"
+    "\n"
+    "  float t = 0.1; vec2 hit = vec2(-1.0);\n"
+    "  for(int i=0;i<84;i++){\n"
+    "    vec2 h = map(ro + rd*t);\n"
+    "    if(h.x < 0.008 + 0.0015*t){ hit = vec2(t, h.y); break; }\n"
+    "    t += h.x; if(t > 75.0) break;\n"
+    "  }\n"
+    "  float tG = (rd.y < -0.001) ? (-ro.y / rd.y) : 1e9;\n"
+    "  vec3 sky = skyStudio(rd);\n"
+    "  vec3 col = sky;\n"
+    "  if(tG > 0.05 && tG < ((hit.x>0.0)?hit.x:75.0)){\n"
+    "    vec3 gp = ro + rd*tG;\n"
+    "    /* Blender infinite viewport grid + red X & blue Z origin axes */\n"
+    "    vec2 gv = abs(fract(gp.xz - 0.5) - 0.5) / max(fwidth(gp.xz), 0.001);\n"
+    "    float line = 1.0 - min(min(gv.x, gv.y), 1.0);\n"
+    "    vec3 floorCol = vec3(0.15, 0.16, 0.18);\n"
+    "    floorCol = mix(floorCol, vec3(0.28, 0.30, 0.33), line * 0.65);\n"
+    "    if(abs(gp.z) < 0.035) floorCol = mix(floorCol, vec3(0.86, 0.22, 0.24), 0.85);\n"
+    "    if(abs(gp.x) < 0.035) floorCol = mix(floorCol, vec3(0.22, 0.48, 0.92), 0.85);\n"
+    "    /* Soft contact shadows under all scene objects */\n"
+    "    float sh = 1.0;\n"
+    "    for(int i=0;i<16;i++){ if(i>=uCount)break; float dd=length(gp.xz-uPos[i].xz); sh*=smoothstep(0.1, uPos[i].w*1.8+0.4, dd)*0.6+0.4; }\n"
+    "    floorCol *= sh;\n"
+    "    if(uMirror > 0){\n"
+    "      vec3 rrd = reflect(rd, vec3(0,1,0));\n"
+    "      float rt = 0.08; vec2 rh = vec2(-1.0);\n"
+    "      for(int j=0;j<32;j++){ vec2 m=map(gp+vec3(0,0.03,0)+rrd*rt); if(m.x<0.02){rh=vec2(rt,m.y);break;} rt+=m.x; if(rt>28.0)break; }\n"
+    "      vec3 rcol = (rh.x>0.0) ? shadeMat(gp+rrd*rh.x, calcNormal(gp+rrd*rh.x), rrd, int(rh.y+0.5)) : skyStudio(rrd);\n"
+    "      floorCol = mix(floorCol, rcol, 0.38);\n"
+    "    }\n"
+    "    col = mix(floorCol, sky, 1.0 - exp(-0.0014*tG*tG));\n"
+    "  } else if(hit.x > 0.0){\n"
+    "    vec3 p = ro + rd*hit.x;\n"
+    "    col = shadeMat(p, calcNormal(p), rd, int(hit.y+0.5));\n"
+    "  }\n"
+    "  col = (col*(2.51*col+0.03))/(col*(2.43*col+0.59)+0.14);\n"
+    "  FragColor = vec4(pow(clamp(col,0.0,1.0), vec3(1.0/2.2)), 1.0);\n"
+    "}\n";
+
+static const char *SHAPE_NAMES[5] = { "SPHERE", "CUBE", "TORUS", "CYLINDER", "CONE" };
+static const char *MAT_NAMES[8]   = { "CLAY", "GOLD", "CHROME", "CANDY_RED", "CYAN", "EMERALD", "OBSIDIAN", "NEON" };
+
+static float g_pos[16 * 4];
+static float g_meta[16 * 4];
+static int g_count = 3, g_sel = 0, g_blend = 0, g_mirror = 1, g_running = 1, g_dragging = 0;
+static int g_exported = 0;
+static float g_yaw = 0.78f, g_pitch = 0.42f, g_zoom = 7.6f;
+static POINT g_last;
+
+static void init_scene(void) {
+    memset(g_pos, 0, sizeof(g_pos)); memset(g_meta, 0, sizeof(g_meta));
+    g_count = 3; g_sel = 0; g_blend = 0; g_mirror = 1;
+    /* Obj 0: Golden Torus center */
+    g_pos[0]=0.0f; g_pos[1]=1.05f; g_pos[2]=0.0f; g_pos[3]=1.0f; g_meta[0]=2.0f; g_meta[1]=1.0f;
+    /* Obj 1: Chrome Sphere left */
+    g_pos[4]=-2.1f; g_pos[5]=0.85f; g_pos[6]=0.6f; g_pos[7]=0.85f; g_meta[4]=0.0f; g_meta[5]=2.0f;
+    /* Obj 2: Candy Red Cube right */
+    g_pos[8]=2.1f; g_pos[9]=0.85f; g_pos[10]=-0.5f; g_pos[11]=0.95f; g_meta[8]=1.0f; g_meta[9]=3.0f;
+}
+
+static void export_scene(void) {
+    FILE *f = fopen("examples\\upl_scene_export.txt", "w");
+    if (!f) return;
+    fprintf(f, "// Exported from UPL+ 3D Studio (Objects=%d, Blend=%d, Mirror=%d)\n", g_count, g_blend, g_mirror);
+    for (int i = 0; i < g_count; ++i) {
+        int sh = (int)(g_meta[i*4] + 0.5f), mt = (int)(g_meta[i*4+1] + 0.5f);
+        fprintf(f, "obj[%d]: shape=%s mat=%s pos=(%.2f, %.2f, %.2f) scale=%.2f\n",
+                i, SHAPE_NAMES[sh % 5], MAT_NAMES[mt % 8],
+                g_pos[i*4], g_pos[i*4+1], g_pos[i*4+2], g_pos[i*4+3]);
+    }
+    fclose(f);
+    g_exported = 1;
+}
+
+static LRESULT CALLBACK StudioWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_DESTROY) { g_running = 0; PostQuitMessage(0); return 0; }
+    if (msg == WM_KEYDOWN) {
+        if (wp == VK_ESCAPE) { g_running = 0; PostQuitMessage(0); return 0; }
+        if (wp == VK_TAB && g_count > 0) g_sel = (g_sel + 1) % g_count;
+        if (wp >= '1' && wp <= '5' && g_count > 0) g_meta[g_sel*4] = (float)(wp - '1');
+        if (wp == 'M' && g_count > 0) g_meta[g_sel*4+1] = (float)(((int)(g_meta[g_sel*4+1]+0.5f) + 1) % 8);
+        if (wp == 'B') g_blend = 1 - g_blend;
+        if (wp == 'G') g_mirror = 1 - g_mirror;
+        if (wp == 'P') export_scene();
+        if (wp == 'N' && g_count < 16) {
+            int i = g_count++;
+            g_pos[i*4] = 0.0f; g_pos[i*4+1] = 1.0f; g_pos[i*4+2] = 0.0f; g_pos[i*4+3] = 0.85f;
+            g_meta[i*4] = 0.0f; g_meta[i*4+1] = (float)(i % 8); g_sel = i;
+        }
+        if ((wp == VK_DELETE || wp == VK_BACK) && g_count > 1) {
+            for (int i = g_sel; i < g_count - 1; ++i) {
+                memcpy(&g_pos[i*4], &g_pos[(i+1)*4], 4*sizeof(float));
+                memcpy(&g_meta[i*4], &g_meta[(i+1)*4], 4*sizeof(float));
+            }
+            g_count--; if (g_sel >= g_count) g_sel = g_count - 1;
+        }
+    }
+    if (msg == WM_LBUTTONDOWN) { g_dragging = 1; g_last.x = LOWORD(lp); g_last.y = HIWORD(lp); SetCapture(hwnd); }
+    if (msg == WM_LBUTTONUP)   { g_dragging = 0; ReleaseCapture(); }
+    if (msg == WM_MOUSEMOVE && g_dragging) {
+        int x = (short)LOWORD(lp), y = (short)HIWORD(lp);
+        g_yaw += (float)(x - g_last.x) * 0.008f;
+        g_pitch += (float)(y - g_last.y) * 0.006f;
+        if (g_pitch < 0.06f) g_pitch = 0.06f; if (g_pitch > 1.45f) g_pitch = 1.45f;
+        g_last.x = x; g_last.y = y;
+    }
+    if (msg == WM_MOUSEWHEEL) {
+        g_zoom -= (float)GET_WHEEL_DELTA_WPARAM(wp) * 0.005f;
+        if (g_zoom < 2.2f) g_zoom = 2.2f; if (g_zoom > 20.0f) g_zoom = 20.0f;
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+#endif
+}
+
+def main() -> i32 {
+    local w0: i32 = studio_w();
+    local h0: i32 = studio_h();
+
+    embed {
+#if defined(_WIN32)
+        init_scene();
+        WNDCLASSA wc = {0};
+        wc.lpfnWndProc = StudioWndProc; wc.hInstance = GetModuleHandleA(NULL);
+        wc.lpszClassName = "UplBlenderStudio"; wc.hCursor = LoadCursor(NULL, IDC_ARROW); wc.style = CS_OWNDC;
+        RegisterClassA(&wc);
+        HWND hwnd = CreateWindowExA(WS_EX_TOPMOST, wc.lpszClassName,
+            "UPL+ 3D STUDIO - Blender-Style SDF Editor",
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE, 80, 45, w0, h0, NULL, NULL, wc.hInstance, NULL);
+        if (!hwnd) return 1;
+        ShowWindow(hwnd, SW_SHOWNORMAL); UpdateWindow(hwnd); SetForegroundWindow(hwnd);
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+
+        HDC hdc = GetDC(hwnd);
+        PIXELFORMATDESCRIPTOR pfd = { sizeof(pfd), 1, PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER,
+            PFD_TYPE_RGBA, 32, 0,0,0,0,0,0,0,0,0,0,0,0,0, 24, 8, 0, PFD_MAIN_PLANE, 0,0,0,0 };
+        SetPixelFormat(hdc, ChoosePixelFormat(hdc, &pfd), &pfd);
+        HGLRC glrc = wglCreateContext(hdc); wglMakeCurrent(hdc, glrc);
+        if (!load_gl()) return 2;
+
+        const char *gpu = (const char *)glGetString(GL_RENDERER);
+        GLuint vs = p_glCreateShader(GL_VERTEX_SHADER); p_glShaderSource(vs, 1, &VERT_SRC, NULL); p_glCompileShader(vs);
+        GLuint fs = p_glCreateShader(GL_FRAGMENT_SHADER); p_glShaderSource(fs, 1, &FRAG_SRC, NULL); p_glCompileShader(fs);
+        GLint ok = 0; p_glGetShaderiv(fs, GL_COMPILE_STATUS, &ok);
+        if (!ok) { char log[1024]; p_glGetShaderInfoLog(fs, sizeof(log), NULL, log); MessageBoxA(hwnd, log, "GLSL Error", MB_ICONERROR); return 3; }
+        GLuint prog = p_glCreateProgram(); p_glAttachShader(prog, vs); p_glAttachShader(prog, fs); p_glLinkProgram(prog);
+        p_glDeleteShader(vs); p_glDeleteShader(fs);
+
+        const float tri[6] = { -1,-1, 3,-1, -1,3 };
+        GLuint vao=0, vbo=0; p_glGenVertexArrays(1,&vao); p_glBindVertexArray(vao);
+        p_glGenBuffers(1,&vbo); p_glBindBuffer(GL_ARRAY_BUFFER,vbo);
+        p_glBufferData(GL_ARRAY_BUFFER,sizeof(tri),tri,GL_STATIC_DRAW);
+        p_glEnableVertexAttribArray(0); p_glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,2*sizeof(float),(void*)0);
+        p_glUseProgram(prog);
+
+        GLint uRes=p_glGetUniformLocation(prog,"uRes"), uTime=p_glGetUniformLocation(prog,"uTime");
+        GLint uOrbit=p_glGetUniformLocation(prog,"uOrbit"), uZoom=p_glGetUniformLocation(prog,"uZoom");
+        GLint uCount=p_glGetUniformLocation(prog,"uCount"), uSel=p_glGetUniformLocation(prog,"uSel");
+        GLint uBlend=p_glGetUniformLocation(prog,"uBlend"), uMirror=p_glGetUniformLocation(prog,"uMirror");
+        GLint uPos=p_glGetUniformLocation(prog,"uPos"), uMeta=p_glGetUniformLocation(prog,"uMeta");
+
+        DWORD prev=GetTickCount(), fps_t=prev; float sim_t=0.0f; int frames=0; MSG msg;
+        while (g_running) {
+            while (PeekMessageA(&msg,NULL,0,0,PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+            DWORD now=GetTickCount(); float dt=(float)(now-prev)*0.001f; if(dt>0.05f)dt=0.05f; prev=now; sim_t+=dt;
+
+            if (g_count > 0) {
+                float mv = 2.8f * dt;
+                if (GetAsyncKeyState('A') & 0x8000 || GetAsyncKeyState(VK_LEFT)  & 0x8000) g_pos[g_sel*4] -= mv;
+                if (GetAsyncKeyState('D') & 0x8000 || GetAsyncKeyState(VK_RIGHT) & 0x8000) g_pos[g_sel*4] += mv;
+                if (GetAsyncKeyState('W') & 0x8000 || GetAsyncKeyState(VK_UP)    & 0x8000) g_pos[g_sel*4+2] -= mv;
+                if (GetAsyncKeyState('S') & 0x8000 || GetAsyncKeyState(VK_DOWN)  & 0x8000) g_pos[g_sel*4+2] += mv;
+                if (GetAsyncKeyState('R') & 0x8000) g_pos[g_sel*4+1] += mv;
+                if (GetAsyncKeyState('F') & 0x8000) g_pos[g_sel*4+1] -= mv;
+                if (GetAsyncKeyState('U') & 0x8000) g_pos[g_sel*4+3] += 1.2f * dt;
+                if (GetAsyncKeyState('J') & 0x8000) g_pos[g_sel*4+3] -= 1.2f * dt;
+                if (g_pos[g_sel*4+3] < 0.25f) g_pos[g_sel*4+3] = 0.25f;
+                if (g_pos[g_sel*4+3] > 3.5f)  g_pos[g_sel*4+3] = 3.5f;
+            }
+            if (GetAsyncKeyState('Q') & 0x8000) g_yaw -= 1.4f * dt;
+            if (GetAsyncKeyState('E') & 0x8000) g_yaw += 1.4f * dt;
+
+            RECT r; GetClientRect(hwnd, &r);
+            int w=r.right>0?r.right:1, h=r.bottom>0?r.bottom:1;
+            glViewport(0,0,w,h);
+            p_glUniform2f(uRes,(float)w,(float)h);
+            p_glUniform1f(uTime,sim_t);
+            p_glUniform2f(uOrbit,g_yaw,g_pitch);
+            p_glUniform1f(uZoom,g_zoom);
+            p_glUniform1i(uCount,g_count);
+            p_glUniform1i(uSel,g_sel);
+            p_glUniform1i(uBlend,g_blend);
+            p_glUniform1i(uMirror,g_mirror);
+            p_glUniform4fv(uPos, 16, g_pos);
+            p_glUniform4fv(uMeta, 16, g_meta);
+            glDrawArrays(GL_TRIANGLES,0,3);
+            SwapBuffers(hdc);
+            frames++;
+            if (now - fps_t >= 350) {
+                float fps = (float)frames*1000.0f/(float)(now-fps_t);
+                int sh = (int)(g_meta[g_sel*4]+0.5f), mt = (int)(g_meta[g_sel*4+1]+0.5f);
+                char title[256];
+                snprintf(title,sizeof(title),
+                    "UPL+ 3D STUDIO | %d/16 [%s] %s | BLEND:%s MIR:%s | %.1f FPS%s | %s | [N]Add [TAB]Sel [1-5]Shape [M]Mat [B]Blend [P]Export",
+                    g_sel+1, SHAPE_NAMES[sh%5], MAT_NAMES[mt%8], g_blend?"ON":"OFF", g_mirror?"ON":"OFF",
+                    fps, g_exported?" [SAVED!]":"", gpu?gpu:"GPU");
+                SetWindowTextA(hwnd, title);
+                frames=0; fps_t=now;
+            }
+        }
+        wglMakeCurrent(NULL,NULL); wglDeleteContext(glrc); ReleaseDC(hwnd,hdc);
+#endif
+    }
+    return 0;
+}
+

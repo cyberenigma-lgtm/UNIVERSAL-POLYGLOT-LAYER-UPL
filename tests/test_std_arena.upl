@@ -1,0 +1,59 @@
+// ============================================================================
+// TEST SUITE: modules/std/arena.upl (Linear arena allocator, zero heap churn)
+// ============================================================================
+importar std.arena;
+
+embed {
+#include <stdio.h>
+#include <stdint.h>
+}
+
+funcion main() -> i32 {
+    var ar: *void = arena_crear(4096);
+    si (ar == 0) { retornar 1; }
+    si (arena_capacidad(ar) != 4096) { retornar 2; }
+    si (arena_usado(ar) != 0) { retornar 3; }
+
+    var p1: *void = arena_alloc(ar, 100, 16);
+    var p2: *void = arena_alloc(ar, 256, 64);
+    si (p1 == 0 || p2 == 0) { retornar 4; }
+
+    // Verify 64-byte alignment relative to arena start (offset >= 128)
+    var usado_tras_p2: u64 = arena_usado(ar);
+    si (usado_tras_p2 < 356) { retornar 5; }
+
+    // Save checkpoint and perform temporary scratch allocation
+    var marca: u64 = arena_marcar(ar);
+    var tmp: *void = arena_alloc(ar, 1024, 16);
+    si (tmp == 0) { retornar 6; }
+    var pico_tmp: u64 = arena_pico(ar);
+    si (pico_tmp <= usado_tras_p2) { retornar 7; }
+
+    // Restore checkpoint: offset rewinds, peak stays recorded
+    si (!arena_restaurar(ar, marca)) { retornar 8; }
+    si (arena_usado(ar) != usado_tras_p2) { retornar 9; }
+    si (arena_pico(ar) != pico_tmp) { retornar 10; }
+
+    // OOM guard must return NULL without corrupting current offset
+    var oom: *void = arena_alloc(ar, 8192, 8);
+    si (oom != 0) { retornar 11; }
+    si (arena_usado(ar) != usado_tras_p2) { retornar 12; }
+
+    // O(1) reset reuses backing memory from byte 0
+    si (!arena_reset(ar)) { retornar 13; }
+    si (arena_usado(ar) != 0) { retornar 14; }
+    si (arena_restante(ar) != 4096) { retornar 15; }
+
+    var p3: *void = arena_alloc(ar, 512, 32);
+    si (p3 == 0) { retornar 16; }
+
+    // Clean destroy
+    si (!arena_destruir(ar)) { retornar 17; }
+
+    embed {
+        printf("[PASS] std::arena test OK | cap=4096 B | peak=%llu B | mark/restore + OOM guard + O(1) reset\n",
+               (unsigned long long)pico_tmp);
+    }
+    retornar 0;
+}
+

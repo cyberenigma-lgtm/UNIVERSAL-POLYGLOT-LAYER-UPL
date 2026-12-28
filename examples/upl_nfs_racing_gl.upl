@@ -1,0 +1,681 @@
+// ============================================================================
+// UPL+ v3.4.0 — NEON DRIFT: UNDERGROUND (Need for Speed Style 3D Racer!)
+// ============================================================================
+// Zero SDL. Zero GLFW. Zero GLEW. Zero GLAD. Zero assets. (< 70 KB!)
+// Pure UPL+ + Win32 WGL + OpenGL 3.3 Core / GLSL 330 raymarched racing world:
+//   - Sculpted widebody hypercar (GT wing, tinted glass, steering wheels, NOS)
+//   - Wet rain-slicked curved highway with real-time puddle reflections!
+//   - Coastal neon skyline + glowing highway arches + sunset twilight clouds
+//   - 4 live AI traffic cars (near-miss bonus + collision response!)
+//   - Dynamic FOV boost, drift body-roll, 6-speed gearbox, 1st/3rd person cam!
+// Controls: W/S Gas/Brake | A/D Steer | SHIFT/SPACE NOS | V Cam | R Reset | ESC
+// ============================================================================
+
+package upl_nfs_racing_gl;
+
+def nfs_win_w() -> i32 { return 1280; }
+func nfs_win_h() -> i32 { return 720; }
+funcion calc_gear(speed_kmh: f32) -> i32 {
+    si speed_kmh < 45.0 { retornar 1; }
+    si speed_kmh < 95.0 { retornar 2; }
+    si speed_kmh < 150.0 { retornar 3; }
+    si speed_kmh < 210.0 { retornar 4; }
+    si speed_kmh < 275.0 { retornar 5; }
+    retornar 6;
+}
+
+embed {
+#if defined(_WIN32)
+#include <windows.h>
+#include <GL/gl.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#ifndef GL_VERTEX_SHADER
+#define GL_VERTEX_SHADER   0x8B31
+#define GL_FRAGMENT_SHADER 0x8B30
+#define GL_COMPILE_STATUS  0x8B81
+#define GL_ARRAY_BUFFER    0x8892
+#define GL_STATIC_DRAW     0x88E4
+#endif
+
+typedef char GLchar;
+typedef ptrdiff_t GLsizeiptr;
+
+typedef GLuint (APIENTRY *PFN_glCreateShader)(GLenum);
+typedef void   (APIENTRY *PFN_glShaderSource)(GLuint, GLsizei, const GLchar* const*, const GLint*);
+typedef void   (APIENTRY *PFN_glCompileShader)(GLuint);
+typedef void   (APIENTRY *PFN_glGetShaderiv)(GLuint, GLenum, GLint*);
+typedef void   (APIENTRY *PFN_glGetShaderInfoLog)(GLuint, GLsizei, GLsizei*, GLchar*);
+typedef GLuint (APIENTRY *PFN_glCreateProgram)(void);
+typedef void   (APIENTRY *PFN_glAttachShader)(GLuint, GLuint);
+typedef void   (APIENTRY *PFN_glLinkProgram)(GLuint);
+typedef void   (APIENTRY *PFN_glUseProgram)(GLuint);
+typedef void   (APIENTRY *PFN_glDeleteShader)(GLuint);
+typedef void   (APIENTRY *PFN_glGenVertexArrays)(GLsizei, GLuint*);
+typedef void   (APIENTRY *PFN_glBindVertexArray)(GLuint);
+typedef void   (APIENTRY *PFN_glGenBuffers)(GLsizei, GLuint*);
+typedef void   (APIENTRY *PFN_glBindBuffer)(GLenum, GLuint);
+typedef void   (APIENTRY *PFN_glBufferData)(GLenum, GLsizeiptr, const void*, GLenum);
+typedef void   (APIENTRY *PFN_glEnableVertexAttribArray)(GLuint);
+typedef void   (APIENTRY *PFN_glVertexAttribPointer)(GLuint, GLint, GLenum, GLboolean, GLsizei, const void*);
+typedef GLint  (APIENTRY *PFN_glGetUniformLocation)(GLuint, const GLchar*);
+typedef void   (APIENTRY *PFN_glUniform1f)(GLint, GLfloat);
+typedef void   (APIENTRY *PFN_glUniform1i)(GLint, GLint);
+typedef void   (APIENTRY *PFN_glUniform2f)(GLint, GLfloat, GLfloat);
+typedef void   (APIENTRY *PFN_glUniform3f)(GLint, GLfloat, GLfloat, GLfloat);
+typedef void   (APIENTRY *PFN_glUniform4f)(GLint, GLfloat, GLfloat, GLfloat, GLfloat);
+
+static PFN_glCreateShader p_glCreateShader;
+static PFN_glShaderSource p_glShaderSource;
+static PFN_glCompileShader p_glCompileShader;
+static PFN_glGetShaderiv p_glGetShaderiv;
+static PFN_glGetShaderInfoLog p_glGetShaderInfoLog;
+static PFN_glCreateProgram p_glCreateProgram;
+static PFN_glAttachShader p_glAttachShader;
+static PFN_glLinkProgram p_glLinkProgram;
+static PFN_glUseProgram p_glUseProgram;
+static PFN_glDeleteShader p_glDeleteShader;
+static PFN_glGenVertexArrays p_glGenVertexArrays;
+static PFN_glBindVertexArray p_glBindVertexArray;
+static PFN_glGenBuffers p_glGenBuffers;
+static PFN_glBindBuffer p_glBindBuffer;
+static PFN_glBufferData p_glBufferData;
+static PFN_glEnableVertexAttribArray p_glEnableVertexAttribArray;
+static PFN_glVertexAttribPointer p_glVertexAttribPointer;
+static PFN_glGetUniformLocation p_glGetUniformLocation;
+static PFN_glUniform1f p_glUniform1f;
+static PFN_glUniform1i p_glUniform1i;
+static PFN_glUniform2f p_glUniform2f;
+static PFN_glUniform3f p_glUniform3f;
+static PFN_glUniform4f p_glUniform4f;
+
+static int load_gl(void) {
+    #define L(f) p_##f = (PFN_##f)(uintptr_t)wglGetProcAddress(#f); if (!p_##f) return 0;
+    L(glCreateShader) L(glShaderSource) L(glCompileShader) L(glGetShaderiv)
+    L(glGetShaderInfoLog) L(glCreateProgram) L(glAttachShader) L(glLinkProgram)
+    L(glUseProgram) L(glDeleteShader) L(glGenVertexArrays) L(glBindVertexArray)
+    L(glGenBuffers) L(glBindBuffer) L(glBufferData) L(glEnableVertexAttribArray)
+    L(glVertexAttribPointer) L(glGetUniformLocation) L(glUniform1f) L(glUniform1i)
+    L(glUniform2f) L(glUniform3f) L(glUniform4f)
+    #undef L
+    return 1;
+}
+
+static float road_center_cpu(float z) {
+    return sinf(z * 0.018f) * 8.5f + sinf(z * 0.007f) * 14.0f;
+}
+
+static const char *VERT_SRC =
+    "#version 330 core\n"
+    "layout(location=0) in vec2 aPos;\n"
+    "void main(){ gl_Position=vec4(aPos,0.0,1.0); }\n";
+
+static const char *FRAG_SRC =
+    "#version 330 core\n"
+    "out vec4 FragColor;\n"
+    "uniform vec2 uRes;\n"
+    "uniform float uTime;\n"
+    "uniform float uDist;\n"
+    "uniform float uCarX;\n"
+    "uniform float uSteer;\n"
+    "uniform float uBrake;\n"
+    "uniform float uNos;\n"
+    "uniform float uSpeed;\n"
+    "uniform int uCamMode;\n"
+    "uniform vec4 uT0, uT1, uT2, uT3;\n"
+    "\n"
+    "mat2 rot(float a){ float c=cos(a), s=sin(a); return mat2(c,-s,s,c); }\n"
+    "float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }\n"
+    "float noise(vec2 p){\n"
+    "  vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);\n"
+    "  return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y);\n"
+    "}\n"
+    "float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<3;i++){ v+=a*noise(p); p=p*2.05+vec2(1.7,9.2); a*=0.5; } return v; }\n"
+    "float smin(float a, float b, float k){ float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0); return mix(b,a,h)-k*h*(1.0-h); }\n"
+    "float sdBox(vec3 p, vec3 b){ vec3 q = abs(p)-b; return length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0); }\n"
+    "float sdCyl(vec3 p, float r, float h){ vec2 d = abs(vec2(length(p.xz),p.y))-vec2(r,h); return min(max(d.x,d.y),0.0)+length(max(d,0.0)); }\n"
+    "\n"
+    "/* Curved coastal highway center (synced with CPU road_center_cpu) */\n"
+    "float roadX(float z){ return sin(z*0.018)*8.5 + sin(z*0.007)*14.0; }\n"
+    "\n"
+    "/* Sculpted GTA/Supercar widebody coupe SDF (v3: fastback, mirrors, diffuser, vents!) */\n"
+    "vec2 sdCar(vec3 q, float steer, float isPlayer, float brake, float nos){\n"
+    "  vec2 res = vec2(1e6, 0.0);\n"
+    "  q.xy *= rot(-steer * 0.08 * isPlayer);\n"
+    "  q.y -= 0.02 * sin(uTime * 18.0) * isPlayer * min(uSpeed * 0.01, 1.0);\n"
+    "  /* Low-slung aerodynamic wedge body + widebody haunches */\n"
+    "  float low = sdBox(q - vec3(0.0, 0.36, 0.0), vec3(0.98, 0.19, 2.12)) - 0.09;\n"
+    "  float nose = sdBox(q - vec3(0.0, 0.28, 1.62), vec3(0.90, 0.13, 0.62)) - 0.06;\n"
+    "  float rearH = sdBox(q - vec3(0.0, 0.42, -1.25), vec3(1.09, 0.22, 0.56)) - 0.08;\n"
+    "  float frontH = sdBox(q - vec3(0.0, 0.39, 1.26), vec3(1.05, 0.18, 0.44)) - 0.07;\n"
+    "  float sideSkirt = sdBox(q - vec3(0.0, 0.22, 0.0), vec3(1.02, 0.08, 1.15)) - 0.02;\n"
+    "  float body = smin(smin(low, nose, 0.14), smin(rearH, frontH, 0.12), 0.14);\n"
+    "  body = smin(body, sideSkirt, 0.06);\n"
+    "  /* Carve realistic side aero intakes behind doors */\n"
+    "  float intake = sdBox(vec3(abs(q.x) - 1.04, q.y - 0.40, q.z + 0.45), vec3(0.10, 0.11, 0.34));\n"
+    "  body = max(body, -intake);\n"
+    "  if(body < res.x) res = vec2(body, isPlayer > 0.5 ? 2.0 : 12.0);\n"
+    "  /* Aerodynamic sloped fastback greenhouse glass (no boxy roof!) */\n"
+    "  vec3 gc = q - vec3(0.0, 0.66, -0.18);\n"
+    "  float roof = sdBox(gc - vec3(0.0, 0.02, -0.05), vec3(0.76 - max(0.0, gc.y)*0.55, 0.22, 1.02 - max(0.0, gc.y)*1.25)) - 0.11;\n"
+    "  if(roof < res.x) res = vec2(roof, 3.0);\n"
+    "  /* Side wing mirrors */\n"
+    "  float mir = sdBox(vec3(abs(q.x) - 1.03, q.y - 0.66, q.z - 0.48), vec3(0.14, 0.05, 0.09)) - 0.02;\n"
+    "  if(mir < res.x) res = vec2(mir, 4.0);\n"
+    "  /* Carbon-fiber GT rear wing + aggressive rear diffuser + quad exhaust tips */\n"
+    "  float wing = sdBox(q - vec3(0.0, 0.94, -2.02), vec3(1.04, 0.026, 0.24)) - 0.01;\n"
+    "  float stL = sdBox(q - vec3(-0.56, 0.72, -1.94), vec3(0.028, 0.22, 0.10));\n"
+    "  float stR = sdBox(q - vec3( 0.56, 0.72, -1.94), vec3(0.028, 0.22, 0.10));\n"
+    "  float diff = sdBox(q - vec3(0.0, 0.20, -2.14), vec3(0.84, 0.09, 0.12));\n"
+    "  float dCarb = min(min(wing, diff), min(stL, stR));\n"
+    "  if(dCarb < res.x) res = vec2(dCarb, 4.0);\n"
+    "  /* 4 Wide Racing Wheels with Metallic Multi-Spoke Rims & Brake Calipers */\n"
+    "  for(int i=0;i<4;i++){\n"
+    "    float sx = (i%2==0) ? -0.99 : 0.99;\n"
+    "    float sz = (i<2) ? 1.28 : -1.28;\n"
+    "    vec3 wp = q - vec3(sx, 0.34, sz);\n"
+    "    if(i<2) wp.xz *= rot(steer * 0.42);\n"
+    "    float tire = sdCyl(wp.yxz, 0.34, 0.16);\n"
+    "    float rim  = sdCyl(wp.yxz, 0.23, 0.17);\n"
+    "    if(tire < res.x) res = vec2(tire, 5.0);\n"
+    "    if(rim  < res.x) res = vec2(rim,  6.0);\n"
+    "  }\n"
+    "  /* Recessed twin LED tail-light bar + glowing license plate */\n"
+    "  float tlL = sdBox(q - vec3(-0.62, 0.50, -2.19), vec3(0.28, 0.042, 0.04));\n"
+    "  float tlR = sdBox(q - vec3( 0.62, 0.50, -2.19), vec3(0.28, 0.042, 0.04));\n"
+    "  float tlMid = sdBox(q - vec3(0.0, 0.50, -2.195), vec3(0.42, 0.018, 0.03));\n"
+    "  if(min(min(tlL, tlR), tlMid) < res.x) res = vec2(min(min(tlL, tlR), tlMid), brake > 0.2 ? 8.0 : 7.0);\n"
+    "  float plate = sdBox(q - vec3(0.0, 0.36, -2.20), vec3(0.22, 0.06, 0.02));\n"
+    "  if(plate < res.x) res = vec2(plate, 19.0);\n"
+    "  /* Bright xenon headlights */\n"
+    "  float hlL = sdBox(q - vec3(-0.68, 0.42, 2.20), vec3(0.18, 0.048, 0.04));\n"
+    "  float hlR = sdBox(q - vec3( 0.68, 0.42, 2.20), vec3(0.18, 0.048, 0.04));\n"
+    "  if(min(hlL, hlR) < res.x) res = vec2(min(hlL, hlR), 9.0);\n"
+    "  /* Dual NOS exhaust flames when boosting! */\n"
+    "  if(isPlayer > 0.5 && nos > 0.05){\n"
+    "    float fl = 0.55 + 0.95*nos + 0.25*sin(uTime*55.0);\n"
+    "    float fL = sdCyl((q - vec3(-0.36, 0.23, -2.26 - fl*0.5)).xzy, 0.095*nos, fl*0.5);\n"
+    "    float fR = sdCyl((q - vec3( 0.36, 0.23, -2.26 - fl*0.5)).xzy, 0.095*nos, fl*0.5);\n"
+    "    if(min(fL, fR) < res.x) res = vec2(min(fL, fR), 10.0);\n"
+    "  }\n"
+    "  return res;\n"
+    "}\n"
+    "\n"
+    "vec2 map(vec3 p){\n"
+    "  float rx = roadX(p.z);\n"
+    "  float dx = p.x - rx;\n"
+    "  /* Ground / wet highway plane at y = 0 */\n"
+    "  vec2 res = vec2(p.y, 1.0);\n"
+    "  /* Highway concrete guardrails on left & right */\n"
+    "  float railL = sdBox(vec3(dx + 8.6, p.y - 0.55, 0.0), vec3(0.28, 0.55, 1e4));\n"
+    "  float railR = sdBox(vec3(dx - 8.6, p.y - 0.45, 0.0), vec3(0.28, 0.45, 1e4));\n"
+    "  if(min(railL, railR) < res.x) res = vec2(min(railL, railR), 11.0);\n"
+    "  /* Passing Overhead Neon Highway Gantries / Arches every 42m (smoothly bounded, no slices!) */\n"
+    "  float gz = mod(p.z, 42.0) - 21.0;\n"
+    "  if(abs(dx) < 12.5){\n"
+    "    float pL = sdBox(vec3(dx + 9.2, p.y - 3.8, gz), vec3(0.42, 3.9, 0.48));\n"
+    "    float pR = sdBox(vec3(dx - 9.2, p.y - 3.8, gz), vec3(0.42, 3.9, 0.48));\n"
+    "    float top = sdBox(vec3(dx, p.y - 7.4, gz), vec3(9.6, 0.48, 0.52));\n"
+    "    float arch = min(min(pL, pR), top);\n"
+    "    if(arch < res.x) res = vec2(arch, 4.0);\n"
+    "    float strip = sdBox(vec3(dx, p.y - 6.95, gz), vec3(8.8, 0.14, 0.24));\n"
+    "    if(strip < res.x) res = vec2(strip, 13.0);\n"
+    "  }\n"
+    "  /* Rapidly passing roadside glowing streetlamp poles every 14m (insane sense of speed!) */\n"
+    "  float pz = mod(p.z, 14.0) - 7.0;\n"
+    "  if(abs(abs(dx) - 9.0) < 1.2 && abs(pz) < 1.0){\n"
+    "    float pole = sdBox(vec3(abs(dx) - 9.0, p.y - 2.6, pz), vec3(0.08, 2.6, 0.08));\n"
+    "    if(pole < res.x) res = vec2(pole, 4.0);\n"
+    "    float lamp = sdBox(vec3(abs(dx) - 8.4, p.y - 5.15, pz), vec3(0.55, 0.08, 0.14));\n"
+    "    if(lamp < res.x) res = vec2(lamp, 13.0);\n"
+    "  }\n"
+    "  /* Left-side Coastal City Skyscrapers (clean solid boxes, zero wavy clipping!) */\n"
+    "  if(dx < -13.5 && dx > -62.0){\n"
+    "    float cellZ = floor(p.z / 26.0);\n"
+    "    float bz = mod(p.z, 26.0) - 13.0;\n"
+    "    float bh = 16.0 + h21(vec2(cellZ, 3.1)) * 28.0;\n"
+    "    float bx = -28.0 - h21(vec2(cellZ, 7.7)) * 10.0;\n"
+    "    float bldg = sdBox(vec3(dx - bx, p.y - bh*0.5, bz), vec3(6.8, bh*0.5, 7.8));\n"
+    "    if(bldg < res.x) res = vec2(bldg, 14.0);\n"
+    "  }\n"
+    "  /* Player Hypercar (auto-hidden in hood/bumper cam uCamMode == 1!) */\n"
+    "  if(uCamMode == 0){\n"
+    "    vec3 pc = vec3(roadX(uDist) + uCarX, 0.0, uDist);\n"
+    "    vec3 pq = p - pc;\n"
+    "    if(length(pq - vec3(0.0, 0.55, 0.0)) < 3.6){\n"
+    "      pq.xz *= rot(-uSteer * 0.14);\n"
+    "      vec2 dc = sdCar(pq, uSteer, 1.0, uBrake, uNos);\n"
+    "      if(dc.x < res.x) res = dc;\n"
+    "    }\n"
+    "  }\n"
+    "  /* 4 AI Traffic Cars */\n"
+    "  vec4 ts[4] = vec4[4](uT0, uT1, uT2, uT3);\n"
+    "  for(int i=0;i<4;i++){\n"
+    "    vec3 tpos = vec3(roadX(ts[i].y) + ts[i].x, 0.0, ts[i].y);\n"
+    "    vec3 tq = p - tpos;\n"
+    "    if(abs(tq.z) < 3.5 && length(tq) < 3.4){\n"
+    "      vec2 dtc = sdCar(tq, 0.0, 0.0, 0.0, 0.0);\n"
+    "      if(dtc.x < res.x) res = vec2(dtc.x, (dtc.y == 12.0) ? (15.0 + float(i)) : dtc.y);\n"
+    "    }\n"
+    "  }\n"
+    "  return res;\n"
+    "}\n"
+    "\n"
+    "vec3 calcNormal(vec3 p){\n"
+    "  vec2 e=vec2(0.015,-0.015);\n"
+    "  return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);\n"
+    "}\n"
+    "\n"
+    "vec3 skyCol(vec3 rd){\n"
+    "  vec3 sun = normalize(vec3(0.45, 0.14, 0.88));\n"
+    "  float y = clamp(rd.y, 0.0, 1.0);\n"
+    "  /* Dramatic NFS Underground cyber-dusk / burning sunset sky */\n"
+    "  vec3 horiz = vec3(0.95, 0.36, 0.24);\n"
+    "  vec3 mid   = vec3(0.24, 0.10, 0.44);\n"
+    "  vec3 zen   = vec3(0.02, 0.04, 0.16);\n"
+    "  vec3 col = mix(horiz, mid, smoothstep(0.0, 0.24, y));\n"
+    "  col = mix(col, zen, smoothstep(0.20, 0.85, y));\n"
+    "  if(rd.y > 0.01){\n"
+    "    vec2 cuv = rd.xz / (rd.y + 0.16) * 1.4 + vec2(uTime*0.04, uTime*0.02);\n"
+    "    float cl = smoothstep(0.46, 0.82, fbm(cuv));\n"
+    "    vec3 ccol = mix(vec3(0.28, 0.14, 0.38), vec3(1.0, 0.56, 0.28), pow(max(dot(rd,sun),0.0),2.0));\n"
+    "    col = mix(col, ccol, cl * smoothstep(0.01, 0.18, rd.y) * 0.72);\n"
+    "  }\n"
+    "  col += vec3(1.0, 0.68, 0.32) * pow(max(dot(rd, sun), 0.0), 140.0) * 3.5;\n"
+    "  col += vec3(1.0, 0.28, 0.52) * pow(max(dot(rd, sun), 0.0), 10.0) * 0.42;\n"
+    "  return col;\n"
+    "}\n"
+    "\n"
+    "vec3 shadeObj(vec3 p, vec3 n, vec3 rd, float mat){\n"
+    "  vec3 sun = normalize(vec3(0.45, 0.14, 0.88));\n"
+    "  float diff = max(dot(n, sun), 0.0);\n"
+    "  float spec = pow(max(dot(reflect(-sun,n),-rd),0.0), 64.0);\n"
+    "  float fres = pow(1.0 - max(dot(n, -rd), 0.0), 4.0);\n"
+    "  vec3 refSky = skyCol(reflect(rd, n));\n"
+    "  vec3 amb = vec3(0.14, 0.10, 0.22);\n"
+    "  if(mat < 2.5){ /* Player Candy Metallic Crimson Clearcoat + Paint Flakes + Dual-Lobe PBR! */\n"
+    "    float flake = noise(p.xz * 48.0 + p.y * 32.0);\n"
+    "    vec3 base = mix(vec3(0.72, 0.03, 0.07), vec3(0.96, 0.10, 0.14), flake * 0.28 + 0.35);\n"
+    "    float crispSpec = pow(max(dot(reflect(-sun,n),-rd),0.0), 180.0);\n"
+    "    vec3 neonBounce = vec3(0.10, 0.72, 1.0) * smoothstep(0.0, 1.0, n.y) * 0.22;\n"
+    "    return base*(amb + diff*1.15) + refSky*(0.34 + 0.62*fres) + neonBounce + spec*vec3(1.0,0.82,0.58)*1.8 + crispSpec*vec3(1.0,0.96,0.90)*3.2;\n"
+    "  }\n"
+    "  if(mat < 3.5){ /* Deep tinted mirror cabin glass */\n"
+    "    return mix(vec3(0.015, 0.02, 0.04), refSky*1.15, 0.55 + 0.42*fres) + spec*3.0;\n"
+    "  }\n"
+    "  if(mat < 4.5){ /* Woven racing carbon-fiber weave texture (GT wing, mirrors, diffuser, arches) */\n"
+    "    float weave = step(0.5, fract(p.x*18.0 + p.z*18.0)) * 0.5 + step(0.5, fract(p.x*18.0 - p.z*18.0)) * 0.5;\n"
+    "    return mix(vec3(0.035, 0.035, 0.045), vec3(0.10, 0.10, 0.12), weave)*(amb+diff) + refSky*0.18*fres + spec*0.85;\n"
+    "  }\n"
+    "  if(mat < 5.5){ /* Tire rubber with tread micro-grain */\n"
+    "    float tread = noise(vec2(p.z*24.0, p.y*24.0));\n"
+    "    return vec3(0.035, 0.035, 0.042)*(0.85 + 0.3*tread)*(amb+diff*0.7);\n"
+    "  }\n"
+    "  if(mat < 6.5){ /* Brushed forged alloy rims with spinning spoke pattern */\n"
+    "    float ang = atan(p.y - 0.34, p.z - uDist);\n"
+    "    float spoke = smoothstep(0.35, 0.65, abs(sin(ang * 5.0 + uDist * 1.9)));\n"
+    "    return mix(vec3(0.16,0.16,0.18), vec3(0.84,0.86,0.92), spoke)*(amb+diff) + refSky*0.50 + spec*2.2;\n"
+    "  }\n"
+    "  if(mat < 7.5) return vec3(1.6, 0.08, 0.10); /* Tail-light normal */\n"
+    "  if(mat < 8.5) return vec3(3.8, 0.15, 0.12); /* Brake light BLAZING */\n"
+    "  if(mat < 9.5) return vec3(3.2, 3.0, 2.6);   /* Xenon headlights */\n"
+    "  if(mat < 10.5) return mix(vec3(0.2, 0.8, 2.6), vec3(1.8, 0.6, 0.1), fract(uTime*12.0))*2.2; /* NOS flame */\n"
+    "  if(mat < 11.5){ /* Concrete guardrail with neon edge */\n"
+    "    float stripe = step(0.5, fract(p.z * 0.25));\n"
+    "    return mix(vec3(0.22,0.22,0.26), vec3(0.32,0.30,0.34), stripe)*(amb+diff) + vec3(0.0,0.5,0.8)*smoothstep(0.08,0.0,abs(p.y-0.88))*0.9;\n"
+    "  }\n"
+    "  if(mat < 13.5) return vec3(0.15, 1.8, 2.6)*1.4; /* Overhead neon gantry cyan strip */\n"
+    "  if(mat < 14.5){ /* PHOTOREALISTIC GTA SKYSCRAPERS: mullions, ledges, reflective glass, rooms, beacons! */\n"
+    "    float bSeed = h21(vec2(floor(p.z / 20.0), 3.7));\n"
+    "    vec2 gUV = vec2(p.z * 0.48 + p.x * 0.48, p.y * 0.36);\n"
+    "    vec2 cell = floor(gUV);\n"
+    "    vec2 f = fract(gUV);\n"
+    "    /* Concrete/steel facade slab & aluminum vertical mullions */\n"
+    "    float isFrame = step(f.x, 0.14) + step(0.86, f.x) + step(f.y, 0.22) + step(0.84, f.y);\n"
+    "    float conc = fbm(p.zy * 0.8 + p.xy * 0.8);\n"
+    "    vec3 wallCol = mix(vec3(0.08, 0.09, 0.12), vec3(0.20, 0.19, 0.22), conc * 0.6 + bSeed * 0.4);\n"
+    "    if(isFrame > 0.5) return wallCol * (amb + diff * 1.15) + spec * 0.2;\n"
+    "    /* Reflective curtain-wall window with interior room lighting & blinds gradient! */\n"
+    "    float rnd = h21(cell + bSeed * 19.3);\n"
+    "    float lit = step(0.42, rnd) * step(1.6, p.y);\n"
+    "    float blind = smoothstep(0.22, 0.82, f.y + (h21(cell*1.7)-0.5)*0.2);\n"
+    "    vec3 roomCol = mix(vec3(1.0, 0.66, 0.28), vec3(0.20, 0.80, 1.0), step(0.68, h21(cell*2.3)));\n"
+    "    if(rnd > 0.90) roomCol = vec3(1.0, 0.22, 0.48); /* accent neon studio room */\n"
+    "    vec3 glass = mix(vec3(0.03, 0.05, 0.09), refSky * 0.92, 0.45 + 0.45*fres);\n"
+    "    vec3 col = glass + roomCol * lit * blind * (0.85 + 0.65 * h21(cell*3.1));\n"
+    "    /* Glowing neon strip sign near lower floors */\n"
+    "    float signBand = smoothstep(0.35, 0.0, abs(p.y - 4.2)) * step(0.5, bSeed);\n"
+    "    col += mix(vec3(1.0, 0.18, 0.45), vec3(0.10, 0.90, 1.0), bSeed) * signBand * 1.6;\n"
+    "    return col;\n"
+    "  }\n"
+    "  if(mat > 18.5) return vec3(0.92, 0.94, 0.98) * (0.8 + 0.4*step(0.2, fract(p.x*14.0))); /* Crisp license plate */\n"
+    "  /* 4 Traffic car metallic colors */\n"
+    "  vec3 tc = vec3(0.12, 0.45, 0.95);\n"
+    "  if(mat > 15.5 && mat < 16.5) tc = vec3(0.92, 0.90, 0.86);\n"
+    "  else if(mat > 16.5 && mat < 17.5) tc = vec3(0.96, 0.66, 0.10);\n"
+    "  else if(mat > 17.5) tc = vec3(0.08, 0.72, 0.42);\n"
+    "  return tc*(amb + diff*1.1) + refSky*(0.22 + 0.6*fres) + spec*1.5;\n"
+    "}\n"
+    "\n"
+    "void main(){\n"
+    "  vec2 uv = (gl_FragCoord.xy - 0.5*uRes) / uRes.y;\n"
+    "  float rc  = roadX(uDist);\n"
+    "  float prx = rc + uCarX;\n"
+    "  float spdK = clamp(uSpeed / 95.0, 0.0, 1.0);\n"
+    "  float shake = sin(uTime*(26.0 + 30.0*spdK))*(0.008 + 0.018*spdK*spdK) + sin(uTime*54.0)*0.018*uNos;\n"
+    "  /* Speed-driven low-slung camera + dynamic FOV warp (makes 260+ km/h feel WILD!) */\n"
+    "  vec3 ro, ta; float fov = 1.62 - 0.52*spdK - 0.24*uNos;\n"
+    "  if(uCamMode == 1){\n"
+    "    ro = vec3(prx, 0.92 + shake, uDist + 1.35);\n"
+    "    ta = vec3(roadX(uDist + 18.0) + uCarX*0.65, 0.88, uDist + 18.0);\n"
+    "  } else {\n"
+    "    ro = vec3(rc + uCarX * 0.24, 2.05 - 0.28*spdK + shake, uDist - 6.6 - 0.9*spdK - 0.8*uNos);\n"
+    "    ta = vec3(rc + uCarX * 0.34, 0.78, uDist + 10.5);\n"
+    "  }\n"
+    "  vec3 ww=normalize(ta-ro), uu=normalize(cross(ww,vec3(0,1,0))), vv=cross(uu,ww);\n"
+    "  vec3 rd=normalize(uv.x*uu + uv.y*vv + fov*ww);\n"
+    "\n"
+    "  float t = 0.2; vec2 hit = vec2(-1.0);\n"
+    "  for(int i=0;i<74;i++){\n"
+    "    vec2 h = map(ro + rd*t);\n"
+    "    if(h.x < 0.015 + 0.0022*t){ hit = vec2(t, h.y); break; }\n"
+    "    t += h.x; if(t > 135.0) break;\n"
+    "  }\n"
+    "  vec3 sky = skyCol(rd);\n"
+    "  vec3 col = sky;\n"
+    "  if(hit.x > 0.0){\n"
+    "    vec3 p = ro + rd*hit.x;\n"
+    "    if(hit.y < 1.5){ /* WET ASPHALT HIGHWAY + COASTAL OCEAN + REAL REFLECTIONS! */\n"
+    "      float rx = roadX(p.z); float dx = p.x - rx;\n"
+    "      if(abs(dx) < 8.6){\n"
+    "        /* HYPER-HD WET ASPHALT: multi-scale aggregate, tire tracks, tar seams, rain puddles & contact AO! */\n"
+    "        float macroG = fbm(p.xz * 0.65);\n"
+    "        float midG   = fbm(p.xz * 4.2);\n"
+    "        float microG = noise(p.xz * 28.0);\n"
+    "        float micro2 = noise(p.xz * 68.0);\n"
+    "        float puddle = smoothstep(0.45, 0.70, fbm(p.xz * 0.19 + vec2(3.1, 7.4)));\n"
+    "        float laneC = mod(dx + 8.0, 4.0) - 2.0;\n"
+    "        float wear = exp(-pow(abs(laneC) - 0.85, 2.0) * 6.5) * 0.55;\n"
+    "        float seam = smoothstep(0.03, 0.0, abs(fract(dx * 0.25) - 0.5)) * 0.25;\n"
+    "        vec3 asphalt = mix(vec3(0.025, 0.027, 0.035), vec3(0.082, 0.084, 0.098), macroG*0.35 + midG*0.35 + microG*0.20 + micro2*0.10);\n"
+    "        asphalt *= (1.0 - wear * 0.42 - seam);\n"
+    "        asphalt = mix(asphalt, asphalt * 0.48, puddle);\n"
+    "        /* Motion-blurred longitudinal asphalt streaks at high speed! */\n"
+    "        float streak = noise(vec2(p.x * 16.0, p.z * (1.2 - 0.75*spdK)));\n"
+    "        asphalt += vec3(0.05, 0.06, 0.08) * streak * spdK * 0.65;\n"
+    "        float wearPaint = 0.76 + 0.24 * midG;\n"
+    "        float dash = step(0.42, fract(p.z * 0.34));\n"
+    "        float laneW = smoothstep(0.10, 0.04, abs(abs(dx) - 4.1)) * dash * wearPaint;\n"
+    "        float centerY = smoothstep(0.11, 0.05, abs(abs(dx) - 0.18)) * wearPaint;\n"
+    "        float curb = step(7.85, abs(dx));\n"
+    "        float curbRed = step(0.5, fract(p.z * 0.62));\n"
+    "        asphalt = mix(asphalt, vec3(0.84, 0.85, 0.90), laneW * 0.88);\n"
+    "        asphalt = mix(asphalt, vec3(0.96, 0.70, 0.10), centerY * 0.92);\n"
+    "        asphalt = mix(asphalt, mix(vec3(0.76,0.09,0.10), vec3(0.86,0.86,0.90), curbRed)*wearPaint, curb);\n"
+    "        float dCarZ = p.z - uDist;\n"
+    "        float dCarX = dx - uCarX;\n"
+    "        float aoCar = 1.0 - 0.72 * exp(-(dCarX*dCarX*0.75 + dCarZ*dCarZ*0.18));\n"
+    "        asphalt *= aoCar;\n"
+    "        float rip = sin(length(fract(p.xz*1.6)-0.5)*28.0 - uTime*10.0) * 0.012 * puddle;\n"
+    "        vec3 rn = normalize(vec3((microG-0.5)*0.07*(1.0-puddle)+rip, 1.0, (micro2-0.5)*0.07*(1.0-puddle)+rip));\n"
+    "        vec3 rcol = skyCol(reflect(rd, rn));\n"
+    "        float tailPool = exp(-(dCarX*dCarX*0.32 + pow(max(0.0, -dCarZ - 1.5), 1.6)*0.09)) * smoothstep(-1.1, -2.6, dCarZ);\n"
+    "        float headPool = exp(-(dCarX*dCarX*0.08 + max(0.0, dCarZ - 1.8)*max(0.0, dCarZ - 1.8)*0.010)) * smoothstep(1.2, 2.8, dCarZ);\n"
+    "        float gantryGlow = exp(-pow(abs(mod(p.z, 42.0)-21.0), 1.4)*0.32) * 0.72;\n"
+    "        float railGlow = exp(-pow(max(0.0, 8.6 - abs(dx)), 1.6)*0.55) * 0.35;\n"
+    "        vec3 glow = vec3(1.5, 0.06, 0.10)*tailPool*(0.55 + 1.15*uBrake)\n"
+    "                  + vec3(1.0, 0.92, 0.76)*headPool*0.75\n"
+    "                  + vec3(0.08, 0.88, 1.45)*(gantryGlow + railGlow);\n"
+    "        float reflAmt = mix(0.14, 0.82, puddle) * (0.24 + 0.76*pow(1.0 - max(dot(rn,-rd),0.0), 2.5));\n"
+    "        col = mix(asphalt + glow, rcol*(0.50 + 0.50*puddle) + glow*0.85, clamp(reflAmt, 0.10, 0.84));\n"
+    "      } else if(dx >= 8.6){ /* Coastal ocean bay reflecting the burning sunset! */\n"
+    "        vec3 wn = normalize(vec3(sin(p.x*0.9+uTime*2.0)*0.025, 1.0, cos(p.z*0.7-uTime*1.8)*0.025));\n"
+    "        vec3 rcol = skyCol(reflect(rd, wn));\n"
+    "        float f = 0.25 + 0.72*pow(1.0-max(dot(wn,-rd),0.0), 3.0);\n"
+    "        col = mix(vec3(0.01, 0.06, 0.14), rcol, f);\n"
+    "      } else {\n"
+    "        col = vec3(0.05, 0.05, 0.07);\n"
+    "      }\n"
+    "    } else {\n"
+    "      col = shadeObj(p, calcNormal(p), rd, hit.y);\n"
+    "    }\n"
+    "    col = mix(col, sky, 1.0 - exp(-0.00014*hit.x*hit.x));\n"
+    "  }\n"
+    "  /* ACES filmic tone mapping + deeper night contrast + NOS vignette */\n"
+    "  col = max(col, 0.0);\n"
+    "  col = (col*(2.51*col+0.03))/(col*(2.43*col+0.59)+0.14);\n"
+    "  col = pow(clamp(col,0.0,1.0), vec3(1.0/1.92));\n"
+    "  col = smoothstep(0.03, 0.97, col);\n"
+    "  float vig = 1.0 - smoothstep(0.65, 1.45, length(uv)) * (0.18 + 0.24*uNos);\n"
+    "  /* Radial NFS/Burnout speed lines around screen edges above 120 km/h! */\n"
+    "  float slAmt = smoothstep(0.32, 0.95, spdK) * smoothstep(0.36, 0.95, length(uv));\n"
+    "  float slAng = atan(uv.y, uv.x);\n"
+    "  float slPat = smoothstep(0.90, 0.99, sin(slAng * 42.0 + floor(uTime * 28.0) * 1.7) * sin(slAng * 17.0 - uTime * 20.0));\n"
+    "  col += mix(vec3(0.85, 0.95, 1.0), vec3(0.15, 0.85, 1.0), uNos) * slPat * slAmt * (0.45 + 0.65*uNos);\n"
+    "  /* --- ON-SCREEN GLSL NEED FOR SPEED SPEEDOMETER HUD (bottom-right!) --- */\n"
+    "  vec2 hudC = (gl_FragCoord.xy - vec2(uRes.x - 140.0, 125.0)) / 92.0;\n"
+    "  float hr = length(hudC);\n"
+    "  if(hr < 1.18){\n"
+    "    float kmh = clamp(uSpeed * 3.47, 0.0, 399.0);\n"
+    "    float spdN = clamp(kmh / 340.0, 0.0, 1.0);\n"
+    "    float ang = atan(hudC.y, hudC.x);\n"
+    "    float gauge = clamp((2.356 - ang) / 4.712, 0.0, 1.0);\n"
+    "    /* Dark translucent circular dial backing */\n"
+    "    if(hr < 1.06) col = mix(col, vec3(0.02, 0.03, 0.06), 0.72 * smoothstep(1.06, 0.96, hr));\n"
+    "    /* Outer glowing RPM / Speed arc (cyan -> gold -> redline!) */\n"
+    "    float inArc = step(0.84, hr) * step(hr, 0.98) * step(ang, 2.356) * step(-2.356, ang);\n"
+    "    if(inArc > 0.5){\n"
+    "      vec3 arcBg = vec3(0.10, 0.14, 0.22);\n"
+    "      vec3 arcFg = mix(vec3(0.08, 0.88, 1.0), vec3(1.0, 0.72, 0.12), smoothstep(0.35, 0.70, gauge));\n"
+    "      arcFg = mix(arcFg, vec3(1.0, 0.12, 0.18), smoothstep(0.75, 0.95, gauge));\n"
+    "      col = mix(col, (gauge <= spdN) ? arcFg * 1.35 : arcBg, 0.92);\n"
+    "    }\n"
+    "    /* Speed needle */\n"
+    "    float nAng = 2.356 - spdN * 4.712;\n"
+    "    vec2 nDir = vec2(cos(nAng), sin(nAng));\n"
+    "    float along = dot(hudC, nDir);\n"
+    "    float perp = abs(dot(hudC, vec2(-nDir.y, nDir.x)));\n"
+    "    if(along > 0.0 && along < 0.82 && perp < 0.026) col = vec3(1.0, 0.22, 0.18) * 1.8;\n"
+    "    if(hr < 0.09) col = vec3(0.85, 0.90, 0.98);\n"
+    "    /* 3-digit 7-segment digital readout inside the dial */\n"
+    "    int d1 = int(kmh) / 100; int d2 = (int(kmh) / 10) % 10; int d3 = int(kmh) % 10;\n"
+    "    int segs[10] = int[10](63,6,91,79,102,109,125,7,127,111);\n"
+    "    float on = 0.0;\n"
+    "    for(int k=0; k<3; k++){\n"
+    "      int dig = (k==0)?d1:((k==1)?d2:d3);\n"
+    "      if(k==0 && d1==0) continue;\n"
+    "      vec2 dp = (hudC - vec2((float(k)-1.0)*0.34, -0.34)) / vec2(0.13, 0.18);\n"
+    "      if(abs(dp.x) < 1.25 && abs(dp.y) < 1.25){\n"
+    "        int m = segs[dig];\n"
+    "        float t = 0.20;\n"
+    "        if((m&1)!=0  && abs(dp.y-1.0)<t && abs(dp.x)<0.95) on=1.0;\n"
+    "        if((m&2)!=0  && abs(dp.x-1.0)<t && dp.y>0.0 && dp.y<1.0) on=1.0;\n"
+    "        if((m&4)!=0  && abs(dp.x-1.0)<t && dp.y<0.0 && dp.y>-1.0) on=1.0;\n"
+    "        if((m&8)!=0  && abs(dp.y+1.0)<t && abs(dp.x)<0.95) on=1.0;\n"
+    "        if((m&16)!=0 && abs(dp.x+1.0)<t && dp.y<0.0 && dp.y>-1.0) on=1.0;\n"
+    "        if((m&32)!=0 && abs(dp.x+1.0)<t && dp.y>0.0 && dp.y<1.0) on=1.0;\n"
+    "        if((m&64)!=0 && abs(dp.y)<t && abs(dp.x)<0.95) on=1.0;\n"
+    "      }\n"
+    "    }\n"
+    "    if(on > 0.5) col = mix(vec3(0.20, 0.96, 1.0), vec3(1.0, 0.35, 0.15), uNos) * 1.45;\n"
+    "    /* NOS glow bar underneath the digits */\n"
+    "    if(hudC.y > -0.78 && hudC.y < -0.66 && abs(hudC.x) < 0.52){\n"
+    "      float fill = (hudC.x + 0.52) / 1.04;\n"
+    "      col = (fill < (1.0 - 0.5*uNos)) ? vec3(0.10, 0.78, 1.0) : vec3(0.08, 0.12, 0.18);\n"
+    "    }\n"
+    "  }\n"
+    "  FragColor = vec4(col * vig, 1.0);\n"
+    "}\n";
+
+typedef struct { float lane_x, z, speed; int passed; } Traffic;
+static Traffic g_tr[4];
+static float g_dist = 0.0f, g_car_x = 0.0f, g_vx = 0.0f, g_speed = 28.0f, g_steer = 0.0f;
+static float g_nos = 100.0f, g_nos_on = 0.0f, g_brake = 0.0f;
+static int g_score = 0, g_cam = 0, g_running = 1;
+
+int32_t calc_gear(float speed_kmh);
+
+static void reset_race(void) {
+    g_dist = 0.0f; g_car_x = 2.0f; g_vx = 0.0f; g_speed = 32.0f;
+    g_steer = 0.0f; g_nos = 100.0f; g_nos_on = 0.0f; g_brake = 0.0f; g_score = 0;
+    const float lx[4] = { -6.0f, -2.0f, 2.0f, 6.0f };
+    for (int i = 0; i < 4; ++i) {
+        g_tr[i].lane_x = lx[i];
+        g_tr[i].z = 38.0f + (float)i * 34.0f;
+        g_tr[i].speed = 18.0f + (float)(i % 3) * 6.5f;
+        g_tr[i].passed = 0;
+    }
+}
+
+static LRESULT CALLBACK NfsWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_DESTROY) { g_running = 0; PostQuitMessage(0); return 0; }
+    if (msg == WM_KEYDOWN) {
+        if (wp == VK_ESCAPE) { g_running = 0; PostQuitMessage(0); return 0; }
+        if (wp == 'R') reset_race();
+        if (wp == 'V') g_cam = 1 - g_cam;
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+#endif
+}
+
+def main() -> i32 {
+    local w0: i32 = nfs_win_w();
+    local h0: i32 = nfs_win_h();
+
+    embed {
+#if defined(_WIN32)
+        reset_race();
+        WNDCLASSA wc = {0};
+        wc.lpfnWndProc = NfsWndProc; wc.hInstance = GetModuleHandleA(NULL);
+        wc.lpszClassName = "UplNeonDriftNFS"; wc.hCursor = LoadCursor(NULL, IDC_ARROW); wc.style = CS_OWNDC;
+        RegisterClassA(&wc);
+        HWND hwnd = CreateWindowExA(WS_EX_TOPMOST, wc.lpszClassName,
+            "UPL+ v3.4.0 - NEON DRIFT (NEED FOR SPEED DEMO)",
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE, 90, 50, w0, h0, NULL, NULL, wc.hInstance, NULL);
+        if (!hwnd) return 1;
+        ShowWindow(hwnd, SW_SHOWNORMAL); UpdateWindow(hwnd); SetForegroundWindow(hwnd);
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+
+        HDC hdc = GetDC(hwnd);
+        PIXELFORMATDESCRIPTOR pfd = { sizeof(pfd), 1, PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER,
+            PFD_TYPE_RGBA, 32, 0,0,0,0,0,0,0,0,0,0,0,0,0, 24, 8, 0, PFD_MAIN_PLANE, 0,0,0,0 };
+        SetPixelFormat(hdc, ChoosePixelFormat(hdc, &pfd), &pfd);
+        HGLRC glrc = wglCreateContext(hdc); wglMakeCurrent(hdc, glrc);
+        if (!load_gl()) return 2;
+
+        const char *gpu = (const char *)glGetString(GL_RENDERER);
+        GLuint vs = p_glCreateShader(GL_VERTEX_SHADER); p_glShaderSource(vs, 1, &VERT_SRC, NULL); p_glCompileShader(vs);
+        GLuint fs = p_glCreateShader(GL_FRAGMENT_SHADER); p_glShaderSource(fs, 1, &FRAG_SRC, NULL); p_glCompileShader(fs);
+        GLint ok = 0; p_glGetShaderiv(fs, GL_COMPILE_STATUS, &ok);
+        if (!ok) { char log[1024]; p_glGetShaderInfoLog(fs, sizeof(log), NULL, log); MessageBoxA(hwnd, log, "GLSL Error", MB_ICONERROR); return 3; }
+        GLuint prog = p_glCreateProgram(); p_glAttachShader(prog, vs); p_glAttachShader(prog, fs); p_glLinkProgram(prog);
+        p_glDeleteShader(vs); p_glDeleteShader(fs);
+
+        const float tri[6] = { -1,-1, 3,-1, -1,3 };
+        GLuint vao=0, vbo=0; p_glGenVertexArrays(1,&vao); p_glBindVertexArray(vao);
+        p_glGenBuffers(1,&vbo); p_glBindBuffer(GL_ARRAY_BUFFER,vbo);
+        p_glBufferData(GL_ARRAY_BUFFER,sizeof(tri),tri,GL_STATIC_DRAW);
+        p_glEnableVertexAttribArray(0); p_glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,2*sizeof(float),(void*)0);
+        p_glUseProgram(prog);
+
+        GLint uRes=p_glGetUniformLocation(prog,"uRes"), uTime=p_glGetUniformLocation(prog,"uTime");
+        GLint uDist=p_glGetUniformLocation(prog,"uDist"), uCarX=p_glGetUniformLocation(prog,"uCarX");
+        GLint uSteer=p_glGetUniformLocation(prog,"uSteer"), uBrake=p_glGetUniformLocation(prog,"uBrake");
+        GLint uNos=p_glGetUniformLocation(prog,"uNos"), uSpeed=p_glGetUniformLocation(prog,"uSpeed");
+        GLint uCam=p_glGetUniformLocation(prog,"uCamMode");
+        GLint uT0=p_glGetUniformLocation(prog,"uT0"), uT1=p_glGetUniformLocation(prog,"uT1");
+        GLint uT2=p_glGetUniformLocation(prog,"uT2"), uT3=p_glGetUniformLocation(prog,"uT3");
+
+        DWORD prev=GetTickCount(), fps_t=prev; float sim_t=0.0f; int frames=0; MSG msg;
+        while (g_running) {
+            while (PeekMessageA(&msg,NULL,0,0,PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+            DWORD now=GetTickCount(); float dt=(float)(now-prev)*0.001f; if(dt>0.05f)dt=0.05f; prev=now; sim_t+=dt;
+
+            int gas = (GetAsyncKeyState('W') & 0x8000) || (GetAsyncKeyState(VK_UP) & 0x8000);
+            int brk = (GetAsyncKeyState('S') & 0x8000) || (GetAsyncKeyState(VK_DOWN) & 0x8000);
+            int lft = (GetAsyncKeyState('A') & 0x8000) || (GetAsyncKeyState(VK_LEFT) & 0x8000);
+            int rgt = (GetAsyncKeyState('D') & 0x8000) || (GetAsyncKeyState(VK_RIGHT) & 0x8000);
+            int nos = (GetAsyncKeyState(VK_SHIFT) & 0x8000) || (GetAsyncKeyState(VK_SPACE) & 0x8000);
+
+            if (nos && g_nos > 1.0f && g_speed > 10.0f) {
+                g_nos_on += (1.0f - g_nos_on) * dt * 8.0f;
+                g_nos -= 28.0f * dt; if (g_nos < 0.0f) g_nos = 0.0f;
+            } else {
+                g_nos_on += (0.0f - g_nos_on) * dt * 6.0f;
+                g_nos += 7.5f * dt; if (g_nos > 100.0f) g_nos = 100.0f;
+            }
+            float max_spd = 76.0f + g_nos_on * 22.0f;
+            if (gas) g_speed += (24.0f + g_nos_on * 28.0f) * dt;
+            else if (brk) g_speed -= 42.0f * dt;
+            else g_speed -= (g_speed > 18.0f ? 9.5f : 2.0f) * dt;
+            if (g_speed > max_spd) g_speed = max_spd;
+            if (g_speed < 0.0f) g_speed = 0.0f;
+            g_brake += ((brk ? 1.0f : 0.0f) - g_brake) * dt * 12.0f;
+
+            /* Camera looks along +Z so cross(+Z, +Y) = -X is screen RIGHT */
+            float steer_in = (float)(lft - rgt);
+            g_steer += (steer_in - g_steer) * dt * 8.5f;
+            g_vx += (g_steer * 13.5f - g_vx) * dt * 6.5f;
+            g_car_x += g_vx * dt;
+            if (g_car_x < -7.1f) { g_car_x = -7.1f; g_vx *= -0.3f; g_speed *= 0.92f; }
+            if (g_car_x >  7.1f) { g_car_x =  7.1f; g_vx *= -0.3f; g_speed *= 0.92f; }
+            g_dist += g_speed * dt;
+            g_score += (int)(g_speed * dt * (1.0f + g_nos_on));
+
+            for (int i = 0; i < 4; ++i) {
+                g_tr[i].z += g_tr[i].speed * dt;
+                float dz = g_tr[i].z - g_dist;
+                float dx = fabsf(g_tr[i].lane_x - g_car_x);
+                if (fabsf(dz) < 3.8f && dx < 1.85f) {
+                    g_speed *= 0.45f; g_tr[i].z += 12.0f;
+                    g_vx += (g_car_x < g_tr[i].lane_x ? -8.0f : 8.0f);
+                } else if (!g_tr[i].passed && dz < -2.0f && dx < 4.2f) {
+                    g_tr[i].passed = 1; g_score += 250; g_nos += 15.0f; if (g_nos > 100.0f) g_nos = 100.0f;
+                }
+                if (dz < -18.0f) {
+                    g_tr[i].z = g_dist + 110.0f + (float)(i * 17);
+                    g_tr[i].passed = 0;
+                }
+            }
+
+            RECT r; GetClientRect(hwnd, &r);
+            int w=r.right>0?r.right:1, h=r.bottom>0?r.bottom:1;
+            glViewport(0,0,w,h);
+            p_glUniform2f(uRes,(float)w,(float)h);
+            p_glUniform1f(uTime,sim_t);
+            p_glUniform1f(uDist,g_dist);
+            p_glUniform1f(uCarX,g_car_x);
+            p_glUniform1f(uSteer,g_steer);
+            p_glUniform1f(uBrake,g_brake);
+            p_glUniform1f(uNos,g_nos_on);
+            p_glUniform1f(uSpeed,g_speed);
+            p_glUniform1i(uCam,g_cam);
+            p_glUniform4f(uT0,g_tr[0].lane_x,g_tr[0].z,g_tr[0].speed,0.0f);
+            p_glUniform4f(uT1,g_tr[1].lane_x,g_tr[1].z,g_tr[1].speed,0.0f);
+            p_glUniform4f(uT2,g_tr[2].lane_x,g_tr[2].z,g_tr[2].speed,0.0f);
+            p_glUniform4f(uT3,g_tr[3].lane_x,g_tr[3].z,g_tr[3].speed,0.0f);
+            glDrawArrays(GL_TRIANGLES,0,3);
+            SwapBuffers(hdc);
+            frames++;
+            if (now - fps_t >= 350) {
+                float fps = (float)frames*1000.0f/(float)(now-fps_t);
+                float kmh = g_speed * 3.47f;
+                int gear = calc_gear(kmh);
+                char title[256];
+                snprintf(title,sizeof(title),
+                    "UPL+ v3.4.0 NEON DRIFT | %3.0f km/h G%d | NOS:%3.0f%% | SCORE:%d | %.1f FPS | %s | WASD+SHIFT+V",
+                    kmh, gear, g_nos, g_score, fps, gpu?gpu:"GPU");
+                SetWindowTextA(hwnd, title);
+                frames=0; fps_t=now;
+            }
+        }
+        wglMakeCurrent(NULL,NULL); wglDeleteContext(glrc); ReleaseDC(hwnd,hdc);
+#endif
+    }
+    return 0;
+}
+

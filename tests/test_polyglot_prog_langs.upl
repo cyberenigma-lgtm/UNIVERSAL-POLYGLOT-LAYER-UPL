@@ -1,0 +1,62 @@
+// ============================================================================
+// TEST SUITE: Polyglot Programming-Language Aliases (UPL+ v3.4.0)
+// ============================================================================
+// Proves Python, Go, JS/TS, Lua, Pascal, C++, Nim/Ada, and C/JS keywords all
+// coexist in ONE single binary with ZERO runtime overhead.
+// ============================================================================
+
+package polyglot_langs;
+require std.arena;
+
+embed {
+#include <stdio.h>
+}
+
+record Punto {
+    x: i32,
+    y: i32
+}
+
+constexpr BASE_SCALE: i32 = 10;
+
+// Python style
+def sum_py(a: i32, b: i32) -> i32 {
+    return a + b;
+}
+
+// Go style
+func mul_go(a: i32, b: i32) -> i32 {
+    return a * b;
+}
+
+// JS/TS style
+export function adjust_js(v: i32) -> i32 {
+    local offset: i32 = 2;
+    return v + offset;
+}
+
+// Nim/Ada style
+proc classify_nim(n: i32) -> i32 {
+    switch (n) {
+        case 42: { return 1; }
+        default: { return 0; }
+    }
+}
+
+def main() -> i32 {
+    var ar: *void = arena_crear(256);
+    if (ar == 0) { return 1; }
+
+    local s: i32 = sum_py(2, 2);
+    local m: i32 = mul_go(s, BASE_SCALE);
+    local total: i32 = adjust_js(m);
+    if (total != 42) { arena_destruir(ar); return 2; }
+    if (classify_nim(total) != 1) { arena_destruir(ar); return 3; }
+
+    arena_destruir(ar);
+    embed {
+        printf("[PASS] Polyglot prog-lang aliases (Py/Go/JS/Lua/Nim/Pascal/C++) OK | total=%d\n", total);
+    }
+    return 0;
+}
+

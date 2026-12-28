@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 240" width="820" height="240" font-family="Segoe UI, system-ui, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#38bdf8"/>
+    </marker>
+  </defs>
+  <rect width="820" height="240" rx="12" fill="#070b14"/>
+  <text x="20" y="26" font-size="13" font-weight="700" fill="#7dd3fc">UPL+ v3.4.0 — Polyglot Coexistence Architecture &amp; Plugin C ABI</text>
+  <text x="20" y="42" font-size="9.5" fill="#94a3b8">13 human languages + 17 programming-language aliases + 64B hardware arena + optional HONEYPOT guard</text>
+
+  <!-- Col 1 -->
+  <rect x="18" y="58" width="166" height="162" rx="8" fill="#0e1626" stroke="#0284c7" stroke-width="1.4"/>
+  <text x="101" y="77" text-anchor="middle" font-size="10.5" font-weight="700" fill="#38bdf8">Frontends (0 overhead)</text>
+  <rect x="28" y="88" width="146" height="36" rx="5" fill="#132238" stroke="#1f3354"/>
+  <text x="101" y="103" text-anchor="middle" font-size="9" font-weight="600" fill="#e2e8f0">13 Human Languages</text>
+  <text x="101" y="116" text-anchor="middle" font-size="7.8" fill="#94a3b8">ES · EN · JA · FR · DE · ZH · AR · HI</text>
+  <rect x="28" y="131" width="146" height="38" rx="5" fill="#132238" stroke="#1f3354"/>
+  <text x="101" y="146" text-anchor="middle" font-size="9" font-weight="600" fill="#e2e8f0">+17 Prog-Lang Aliases</text>
+  <text x="101" y="159" text-anchor="middle" font-size="7.6" fill="#94a3b8">def · func · function · local · switch</text>
+  <rect x="28" y="176" width="146" height="34" rx="5" fill="#132238" stroke="#1f3354"/>
+  <text x="101" y="191" text-anchor="middle" font-size="9" font-weight="600" fill="#e2e8f0">Native Inline / FFI</text>
+  <text x="101" y="203" text-anchor="middle" font-size="7.6" fill="#94a3b8">embed { C99 } · asm · extern "C"</text>
+
+  <line x1="184" y1="139" x2="218" y2="139" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr)"/>
+
+  <!-- Col 2 -->
+  <rect x="222" y="58" width="192" height="162" rx="8" fill="#0f1b2e" stroke="#38bdf8" stroke-width="1.4"/>
+  <text x="318" y="77" text-anchor="middle" font-size="10.5" font-weight="700" fill="#e2e8f0">uplc Core (Pure ANSI C99)</text>
+  <rect x="234" y="88" width="168" height="27" rx="5" fill="#1e293b"/>
+  <text x="318" y="105" text-anchor="middle" font-size="8.6" fill="#f8fafc">lexer.c (UTF-8 unified tokens)</text>
+  <rect x="234" y="121" width="168" height="27" rx="5" fill="#1e293b"/>
+  <text x="318" y="138" text-anchor="middle" font-size="8.6" fill="#f8fafc">upl_parser.c → single AST</text>
+  <rect x="234" y="154" width="168" height="27" rx="5" fill="#1e293b"/>
+  <text x="318" y="171" text-anchor="middle" font-size="8.6" fill="#f8fafc">upl_sema.c (mut / move checks)</text>
+  <rect x="234" y="187" width="168" height="25" rx="5" fill="#0c4a6e"/>
+  <text x="318" y="203" text-anchor="middle" font-size="8.6" font-weight="600" fill="#e0f2fe">upl_codegen.c (-Werror clean)</text>
+
+  <line x1="414" y1="95" x2="448" y2="85" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="414" y1="139" x2="448" y2="139" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="414" y1="183" x2="448" y2="192" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- Col 3 -->
+  <rect x="452" y="60" width="164" height="48" rx="7" fill="#052e16" stroke="#34d399" stroke-width="1.3"/>
+  <text x="534" y="79" text-anchor="middle" font-size="9.5" font-weight="700" fill="#34d399">libupl_rt.a (4,908 B)</text>
+  <text x="534" y="94" text-anchor="middle" font-size="7.8" fill="#a7f3d0">Static · 6.89× · 255.4 M/s (16T)</text>
+
+  <rect x="452" y="115" width="164" height="48" rx="7" fill="#451a03" stroke="#f59e0b" stroke-width="1.3"/>
+  <text x="534" y="134" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fbbf24">upl_rt.dll (15,872 B)</text>
+  <text x="534" y="149" text-anchor="middle" font-size="7.8" fill="#fde68a">ABI v1 · Triad + HONEYPOT opt-in</text>
+
+  <rect x="452" y="170" width="164" height="48" rx="7" fill="#172554" stroke="#60a5fa" stroke-width="1.3"/>
+  <text x="534" y="189" text-anchor="middle" font-size="9.5" font-weight="700" fill="#93c5fd">upl_core.wasm (83.7 KB)</text>
+  <text x="534" y="204" text-anchor="middle" font-size="7.8" fill="#bfdbfe">Emscripten -O2 · Live LSP JSON</text>
+
+  <line x1="616" y1="139" x2="646" y2="139" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- Col 4 -->
+  <rect x="650" y="64" width="152" height="150" rx="8" fill="#0e1626" stroke="#64748b" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="726" y="83" text-anchor="middle" font-size="9.8" font-weight="700" fill="#e2e8f0">External Plugins</text>
+  <text x="726" y="96" text-anchor="middle" font-size="7.5" fill="#94a3b8">On-demand C ABI</text>
+  <rect x="662" y="106" width="128" height="24" rx="4" fill="#1e293b"/>
+  <text x="726" y="122" text-anchor="middle" font-size="8.2" fill="#f8fafc">NeuroCOBOL (black box)</text>
+  <rect x="662" y="136" width="128" height="24" rx="4" fill="#1e293b"/>
+  <text x="726" y="152" text-anchor="middle" font-size="8.2" fill="#f8fafc">Python ctypes / cffi</text>
+  <rect x="662" y="166" width="128" height="24" rx="4" fill="#1e293b"/>
+  <text x="726" y="182" text-anchor="middle" font-size="8.2" fill="#f8fafc">Ruby / Fortran / Pascal</text>
+  <text x="726" y="205" text-anchor="middle" font-size="7.4" fill="#7dd3fc">Host-safe: 22 thr (res=2→20)</text>
+</svg>
+

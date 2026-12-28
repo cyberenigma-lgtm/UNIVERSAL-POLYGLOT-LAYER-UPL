@@ -1,0 +1,528 @@
+// ============================================================================
+// UPL+ v3.4.0 — WOLFENSTEIN 3D ULTRA-HD (960x540 · FLOOR REFLECTIONS!)
+// ============================================================================
+// Zero external dependencies (0 SDL, 0 OpenGL, 0 PNGs, 0 Electron).
+// Features: 960x540 native framebuffer, REAL-TIME vertical Fresnel reflections
+// on polished marble floors, 6 procedural 64x64 fortress textures (stone,
+// blue stone, royal banner, wood panel, steel door, gold brick), 10 guards,
+// gold treasures, medkits, ammo, classic blue Wolfenstein HUD + BJ face!
+// Controls: W/S (Up/Down) | A/D Strafe | Q/E (Left/Right) Turn
+//           SHIFT Sprint | SPACE Shoot | R Restart | ESC Exit
+// ============================================================================
+
+package wolfenstein_3d_ultra;
+
+def map_cell(mx: i32, my: i32) -> i32 {
+    if (mx < 0 || mx >= 24 || my < 0 || my >= 24) { return 1; }
+    if (mx == 0 || mx == 23 || my == 0 || my == 23) { return 1; }
+    // Royal blue hall with golden pillars
+    if (mx == 6 && my >= 1 && my <= 10 && my != 5 && my != 6) { return 2; }
+    if (my == 10 && mx >= 1 && mx <= 12 && mx != 3 && mx != 9) { return 3; }
+    // Oak-wood officer quarters
+    if (mx == 12 && my >= 1 && my <= 14 && my != 4 && my != 12) { return 4; }
+    if (my == 7 && mx >= 13 && mx <= 22 && mx != 17 && mx != 18) { return 5; }
+    // Gold treasury vault & grand gallery
+    if (mx == 17 && my >= 11 && my <= 21 && my != 15 && my != 16) { return 6; }
+    if (my == 16 && mx >= 2 && mx <= 13 && mx != 7 && mx != 8) { return 2; }
+    // Decorative reflective pillars
+    if ((mx == 9 && my == 4) || (mx == 9 && my == 13) || (mx == 15 && my == 13) || (mx == 20 && my == 13) || (mx == 20 && my == 19)) {
+        return 3;
+    }
+    return 0;
+}
+
+funcion spawn_x() -> f64 { retornar 2.5; }
+func spawn_y() -> f64    { return 5.5; }
+
+embed {
+#if defined(_WIN32)
+#include <windows.h>
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+#include <stdio.h>
+
+#define FB_W 960
+#define FB_H 540
+#define VIEW_H 472
+#define TEX_SZ 64
+#define NUM_TEX 6
+#define MAX_ENEMIES 10
+#define MAX_PICKUPS 8
+#define MAX_SPRITES (MAX_ENEMIES + MAX_PICKUPS)
+
+typedef struct {
+    double x, y;
+    int kind;     /* 0=Guard, 1=Officer, 10=Gold, 11=Medkit, 12=Ammo */
+    int hp, alive, hit_flash, atk_cd;
+} Sprite;
+
+static uint32_t g_fb[FB_W * FB_H];
+static double   g_zbuf[FB_W];
+static uint32_t g_tex[NUM_TEX][TEX_SZ * TEX_SZ];
+static Sprite   g_spr[MAX_SPRITES];
+
+static double g_px = 2.5, g_py = 5.5, g_dir_x = 1.0, g_dir_y = 0.0;
+static double g_plane_x = 0.0, g_plane_y = 0.66;
+static double g_bob = 0.0;
+static int g_flash = 0, g_hurt = 0, g_gold_flash = 0;
+static int g_ammo = 40, g_health = 100, g_score = 0, g_lives = 3, g_kills = 0;
+static int g_fps = 60, g_running = 1;
+static BITMAPINFO g_bmi;
+
+int32_t map_cell(int32_t mx, int32_t my);
+
+static uint32_t pack_rgb(int r, int g, int b) {
+    if (r < 0) r = 0; if (r > 255) r = 255;
+    if (g < 0) g = 0; if (g > 255) g = 255;
+    if (b < 0) b = 0; if (b > 255) b = 255;
+    return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
+
+static void reset_game(void) {
+    g_px = 2.5; g_py = 5.5;
+    g_dir_x = 1.0; g_dir_y = 0.0;
+    g_plane_x = 0.0; g_plane_y = 0.66;
+    g_ammo = 40; g_health = 100; g_score = 0; g_kills = 0;
+    g_flash = 0; g_hurt = 0; g_gold_flash = 0;
+    memset(g_spr, 0, sizeof(g_spr));
+
+    const double ex[10] = { 5.2, 8.2, 10.5, 14.5, 18.5, 20.5, 14.5, 19.5, 9.5, 4.5 };
+    const double ey[10] = { 5.5, 5.8,  2.5,  3.5,  4.2, 10.5, 19.5, 21.0, 19.5, 19.5 };
+    const int    ek[10] = {   0,   0,    1,    0,    1,    0,    1,    1,    0,    0 };
+    for (int i = 0; i < MAX_ENEMIES; ++i) {
+        g_spr[i].x = ex[i]; g_spr[i].y = ey[i];
+        g_spr[i].kind = ek[i]; g_spr[i].hp = ek[i] ? 4 : 2;
+        g_spr[i].alive = 1; g_spr[i].atk_cd = 40 + (i * 13) % 40;
+    }
+    const double px[8] = { 4.2, 10.8, 20.5, 15.5, 21.5, 7.2, 13.5, 5.2 };
+    const double py[8] = { 8.5,  8.5,  3.2, 10.5, 16.5, 13.2, 13.5, 21.2 };
+    const int    pk[8] = {  10,   10,   10,   10,   11,   11,   12,   12 };
+    for (int i = 0; i < MAX_PICKUPS; ++i) {
+        g_spr[MAX_ENEMIES + i].x = px[i]; g_spr[MAX_ENEMIES + i].y = py[i];
+        g_spr[MAX_ENEMIES + i].kind = pk[i]; g_spr[MAX_ENEMIES + i].alive = 1;
+    }
+}
+
+static void generate_textures(void) {
+    for (int y = 0; y < TEX_SZ; ++y)
+        for (int x = 0; x < TEX_SZ; ++x) {
+            int idx = y * TEX_SZ + x;
+            int n = ((x * 41 ^ y * 23) & 15) - 7;
+            int row = y / 16, bx = (x + (row & 1) * 16) % 32;
+            int mortar = (y % 16 == 0) || (bx == 0);
+            /* 0: Classic Grey Fortress Stone */
+            g_tex[0][idx] = mortar ? pack_rgb(64, 68, 76) : pack_rgb(128 + n * 2, 134 + n * 2, 144 + n * 2);
+            /* 1: Wolfenstein Royal Blue Stone */
+            g_tex[1][idx] = mortar ? pack_rgb(20, 32, 68) : pack_rgb(48 + n, 76 + n * 2, 148 + n * 2);
+            /* 2: Royal Crimson & Gold Banner on Blue Stone */
+            int banner = (x >= 18 && x <= 45 && y >= 6 && y <= 56);
+            int gold_trim = banner && (x <= 20 || x >= 43 || y <= 8 || y >= 54 || (x > 26 && x < 37 && y > 22 && y < 38));
+            if (gold_trim) g_tex[2][idx] = pack_rgb(238, 198, 56);
+            else if (banner) g_tex[2][idx] = pack_rgb(176 + n, 28 + n, 38 + n);
+            else g_tex[2][idx] = mortar ? pack_rgb(24, 34, 62) : pack_rgb(56 + n, 78 + n, 134 + n);
+            /* 3: Polished Oak Wood Paneling */
+            int grain = ((int)(sin((x + y * 0.15) * 0.38) * 10.0));
+            int panel = (x < 4 || x >= 60 || y < 4 || y >= 60 || x == 32);
+            g_tex[3][idx] = panel ? pack_rgb(58, 36, 20) : pack_rgb(128 + grain + n, 82 + grain, 44 + grain / 2);
+            /* 4: Brushed Brass/Steel Fortress Door */
+            int frame = (x < 6 || x >= 58 || y < 6 || y >= 58 || x == 31 || x == 32);
+            int bar = (y == 28 || y == 35);
+            g_tex[4][idx] = bar ? pack_rgb(212, 178, 62) : (frame ? pack_rgb(38, 52, 66) : pack_rgb(92 + n, 128 + n, 142 + n));
+            /* 5: Golden Vault Bricks */
+            g_tex[5][idx] = mortar ? pack_rgb(92, 66, 18) : pack_rgb(216 + n * 2, 176 + n * 2, 52 + n);
+        }
+}
+
+static uint32_t shade(uint32_t c, double dist, int side, double mul) {
+    double fog = (1.0 / (1.0 + dist * dist * 0.018)) * mul;
+    if (side) fog *= 0.72;
+    if (g_flash > 0) fog *= 1.28;
+    int r = (int)(((c >> 16) & 0xFF) * fog) + (g_hurt > 0 ? 75 : 0);
+    int g = (int)(((c >> 8) & 0xFF) * fog) + (g_gold_flash > 0 ? 30 : 0);
+    int b = (int)((c & 0xFF) * fog);
+    return pack_rgb(r, g, b);
+}
+
+static void draw_rect(int x0, int y0, int w, int h, uint32_t col) {
+    for (int y = y0; y < y0 + h; ++y) {
+        if (y < 0 || y >= FB_H) continue;
+        uint32_t *row = g_fb + y * FB_W;
+        for (int x = x0; x < x0 + w; ++x)
+            if (x >= 0 && x < FB_W) row[x] = col;
+    }
+}
+
+static void fire_weapon(void) {
+    if (g_flash > 0 || g_ammo <= 0 || g_health <= 0) return;
+    g_flash = 4; g_ammo--;
+    int best = -1; double best_d = 1e9;
+    for (int i = 0; i < MAX_ENEMIES; ++i) {
+        if (!g_spr[i].alive) continue;
+        double dx = g_spr[i].x - g_px, dy = g_spr[i].y - g_py;
+        double d = sqrt(dx * dx + dy * dy);
+        if (d < 0.05 || d > 18.0) continue;
+        double dot = (dx * g_dir_x + dy * g_dir_y) / d;
+        if (dot > 0.96 && d < best_d && d < g_zbuf[FB_W / 2] + 0.5) {
+            best_d = d; best = i;
+        }
+    }
+    if (best >= 0) {
+        g_spr[best].hp -= (best_d < 5.0) ? 2 : 1;
+        g_spr[best].hit_flash = 7;
+        if (g_spr[best].hp <= 0) {
+            g_spr[best].alive = 0;
+            g_kills++;
+            g_score += g_spr[best].kind ? 500 : 250;
+        }
+    }
+}
+
+static void update_entities(void) {
+    for (int i = 0; i < MAX_ENEMIES; ++i) {
+        Sprite *s = &g_spr[i];
+        if (!s->alive) continue;
+        if (s->hit_flash > 0) s->hit_flash--;
+        if (s->atk_cd > 0) s->atk_cd--;
+        double dx = g_px - s->x, dy = g_py - s->y;
+        double d = sqrt(dx * dx + dy * dy);
+        if (d < 11.0 && g_health > 0) {
+            if (d > 1.8) {
+                double spd = s->kind ? 0.025 : 0.019;
+                double nx = s->x + (dx / d) * spd, ny = s->y + (dy / d) * spd;
+                if (map_cell((int)nx, (int)s->y) == 0) s->x = nx;
+                if (map_cell((int)s->x, (int)ny) == 0) s->y = ny;
+            }
+            if (d < 8.5 && s->atk_cd == 0) {
+                g_hurt = 7; g_health -= (s->kind ? 9 : 6);
+                if (g_health < 0) g_health = 0;
+                s->atk_cd = s->kind ? 55 : 72;
+            }
+        }
+    }
+    for (int i = MAX_ENEMIES; i < MAX_SPRITES; ++i) {
+        Sprite *s = &g_spr[i];
+        if (!s->alive) continue;
+        double dx = g_px - s->x, dy = g_py - s->y;
+        if (dx * dx + dy * dy < 0.70) {
+            if (s->kind == 10) { g_score += 1000; g_gold_flash = 6; s->alive = 0; }
+            else if (s->kind == 11 && g_health < 100) { g_health += 25; if (g_health > 100) g_health = 100; g_gold_flash = 5; s->alive = 0; }
+            else if (s->kind == 12) { g_ammo += 12; g_gold_flash = 5; s->alive = 0; }
+        }
+    }
+}
+
+static void render_sprites(int half) {
+    int order[MAX_SPRITES]; double dists[MAX_SPRITES]; int cnt = 0;
+    for (int i = 0; i < MAX_SPRITES; ++i) {
+        if (!g_spr[i].alive) continue;
+        order[cnt] = i;
+        double dx = g_spr[i].x - g_px, dy = g_spr[i].y - g_py;
+        dists[cnt++] = dx * dx + dy * dy;
+    }
+    for (int i = 0; i < cnt; ++i)
+        for (int j = i + 1; j < cnt; ++j)
+            if (dists[j] > dists[i]) { double td = dists[i]; dists[i] = dists[j]; dists[j] = td; int to = order[i]; order[i] = order[j]; order[j] = to; }
+
+    double inv_det = 1.0 / (g_plane_x * g_dir_y - g_dir_x * g_plane_y);
+    for (int n = 0; n < cnt; ++n) {
+        Sprite *s = &g_spr[order[n]];
+        double sx = s->x - g_px, sy = s->y - g_py;
+        double tx = inv_det * (g_dir_y * sx - g_dir_x * sy);
+        double ty = inv_det * (-g_plane_y * sx + g_plane_x * sy);
+        if (ty <= 0.2) continue;
+
+        int scx = (int)((FB_W / 2) * (1.0 + tx / ty));
+        int h = (int)(fabs((double)VIEW_H / ty) * (s->kind < 10 ? 0.78 : 0.30));
+        int w = h;
+        int y0 = (s->kind < 10) ? (half - h / 2 + h / 8) : (half + h / 2);
+        int x0 = scx - w / 2;
+
+        for (int x = x0; x < x0 + w; ++x) {
+            if (x < 0 || x >= FB_W || ty >= g_zbuf[x]) continue;
+            double u = (double)(x - x0) / (double)(w > 0 ? w : 1);
+            for (int y = y0; y < y0 + h; ++y) {
+                if (y < 0 || y >= VIEW_H) continue;
+                double v = (double)(y - y0) / (double)(h > 0 ? h : 1);
+                uint32_t col = 0; int draw = 0;
+                if (s->kind == 10) {
+                    /* Gold crown/chalice */
+                    if (u > 0.20 && u < 0.80 && v > 0.25 && v < 0.85) { col = 0xFACC15; draw = 1; }
+                } else if (s->kind == 11) {
+                    if (u > 0.14 && u < 0.86 && v > 0.18 && v < 0.86) {
+                        int cr = (u > 0.42 && u < 0.58 && v > 0.28 && v < 0.74) || (v > 0.42 && v < 0.58 && u > 0.28 && u < 0.72);
+                        col = cr ? 0xEF4444 : 0xF8FAFC; draw = 1;
+                    }
+                } else if (s->kind == 12) {
+                    if (u > 0.14 && u < 0.86 && v > 0.26 && v < 0.88) { col = (v > 0.48 && v < 0.62) ? 0xFACC15 : 0x3F6212; draw = 1; }
+                } else {
+                    int body = (u > 0.26 && u < 0.74 && v > 0.26 && v < 0.88);
+                    int head = ((u - 0.5) * (u - 0.5) + (v - 0.18) * (v - 0.18) < 0.028);
+                    int legs = (v >= 0.84 && ((u > 0.30 && u < 0.45) || (u > 0.55 && u < 0.70)));
+                    if (body || head || legs) {
+                        int eye = (v > 0.15 && v < 0.20 && ((u > 0.40 && u < 0.46) || (u > 0.54 && u < 0.60)));
+                        col = s->hit_flash ? 0xFFFFFF : (eye ? 0x0F172A : (head ? pack_rgb(232, 186, 146) : (s->kind ? pack_rgb(30, 58, 138) : pack_rgb(122, 108, 72))));
+                        draw = 1;
+                    }
+                }
+                if (!draw) continue;
+                uint32_t shaded = shade(col, ty, 0, 1.0);
+                g_fb[y * FB_W + x] = shaded;
+                /* Subtle real-time mirror reflection on polished floor below sprite! */
+                int ry = (y0 + h) + ((y0 + h) - y);
+                if (ry >= y0 + h && ry < VIEW_H) {
+                    uint32_t cur = g_fb[ry * FB_W + x];
+                    int rr = (((cur >> 16) & 0xFF) * 70 + ((shaded >> 16) & 0xFF) * 30) / 100;
+                    int rg = (((cur >> 8) & 0xFF) * 70 + ((shaded >> 8) & 0xFF) * 30) / 100;
+                    int rb = ((cur & 0xFF) * 70 + (shaded & 0xFF) * 30) / 100;
+                    g_fb[ry * FB_W + x] = pack_rgb(rr, rg, rb);
+                }
+            }
+        }
+    }
+}
+
+static void render_bj_face(int cx, int cy) {
+    draw_rect(cx - 24, cy - 24, 48, 48, pack_rgb(14, 24, 58));
+    draw_rect(cx - 15, cy - 16, 30, 32, (g_hurt > 0) ? pack_rgb(240, 130, 120) : pack_rgb(230, 182, 142));
+    draw_rect(cx - 15, cy - 19, 30, 8, pack_rgb(196, 148, 62)); /* blonde hair */
+    draw_rect(cx - 9, cy - 6, 6, 4, 0xFFFFFF); draw_rect(cx + 3, cy - 6, 6, 4, 0xFFFFFF);
+    draw_rect(cx - 8, cy - 5, 3, 3, 0x1D4ED8); draw_rect(cx + 4, cy - 5, 3, 3, 0x1D4ED8);
+    draw_rect(cx - 7, cy + 7, 14, g_flash ? 5 : 2, g_flash ? 0xFFFFFF : 0x78350F);
+}
+
+static void render_frame(int bob_y) {
+    int half = VIEW_H / 2 + bob_y;
+
+    /* 1. Ceiling (clean fortress slate) & polished marble floor base */
+    for (int y = 0; y < VIEW_H; ++y) {
+        uint32_t *row = g_fb + y * FB_W;
+        if (y < half) {
+            int t = 28 + (half - y) / 9;
+            uint32_t cc = pack_rgb(t + (g_hurt ? 60 : 0), t + 4, t + 14);
+            for (int x = 0; x < FB_W; ++x) row[x] = cc;
+        } else {
+            int f = (y - half);
+            int base = 24 + f / 5;
+            uint32_t fc = pack_rgb(base + (g_hurt ? 45 : 0), base + 4, base + 12);
+            for (int x = 0; x < FB_W; ++x) row[x] = fc;
+        }
+    }
+
+    /* 2. ULTRA-HD 960px Raycaster + REAL-TIME MIRROR FLOOR REFLECTIONS */
+    for (int x = 0; x < FB_W; ++x) {
+        double cam_x = 2.0 * x / (double)FB_W - 1.0;
+        double ray_dx = g_dir_x + g_plane_x * cam_x, ray_dy = g_dir_y + g_plane_y * cam_x;
+        int map_x = (int)g_px, map_y = (int)g_py;
+        double delta_x = (ray_dx == 0.0) ? 1e30 : fabs(1.0 / ray_dx);
+        double delta_y = (ray_dy == 0.0) ? 1e30 : fabs(1.0 / ray_dy);
+        double side_x = (ray_dx < 0) ? (g_px - map_x) * delta_x : (map_x + 1.0 - g_px) * delta_x;
+        double side_y = (ray_dy < 0) ? (g_py - map_y) * delta_y : (map_y + 1.0 - g_py) * delta_y;
+        int step_x = (ray_dx < 0) ? -1 : 1, step_y = (ray_dy < 0) ? -1 : 1;
+        int hit = 0, side = 0, cell = 1;
+        for (int g = 0; g < 64 && !hit; ++g) {
+            if (side_x < side_y) { side_x += delta_x; map_x += step_x; side = 0; }
+            else                 { side_y += delta_y; map_y += step_y; side = 1; }
+            cell = map_cell(map_x, map_y); if (cell > 0) hit = 1;
+        }
+        double dist = side ? (side_y - delta_y) : (side_x - delta_x);
+        if (dist < 0.08) dist = 0.08;
+        g_zbuf[x] = dist;
+
+        int line_h = (int)((double)VIEW_H / dist);
+        int ds = -line_h / 2 + half, de = line_h / 2 + half;
+        int ds_c = (ds < 0) ? 0 : ds;
+        int de_c = (de >= VIEW_H) ? (VIEW_H - 1) : de;
+        int tid = (cell - 1) % NUM_TEX;
+        double wx = side ? (g_px + dist * ray_dx) : (g_py + dist * ray_dy); wx -= floor(wx);
+        int tx = (int)(wx * TEX_SZ);
+        if ((side == 0 && ray_dx > 0) || (side == 1 && ray_dy < 0)) tx = TEX_SZ - tx - 1;
+        tx &= (TEX_SZ - 1);
+        double stp = (double)TEX_SZ / (double)(line_h > 0 ? line_h : 1);
+        double tp = (ds_c - half + line_h / 2) * stp;
+
+        for (int y = ds_c; y <= de_c; ++y) {
+            int ty = ((int)tp) & (TEX_SZ - 1);
+            uint32_t col = shade(g_tex[tid][ty * TEX_SZ + tx], dist, side, 1.0);
+            g_fb[y * FB_W + x] = col;
+            tp += stp;
+        }
+
+        /* Real-time vertical mirror reflection on the polished marble floor! */
+        double ref_tp = (double)(TEX_SZ - 1);
+        int max_ref = de_c + line_h;
+        if (max_ref >= VIEW_H) max_ref = VIEW_H - 1;
+        for (int ry = de_c + 1; ry <= max_ref; ++ry) {
+            double fade = 1.0 - (double)(ry - de_c) / (double)(line_h > 0 ? line_h : 1);
+            double refl = 0.42 * fade * fade;
+            int ty = ((int)ref_tp) & (TEX_SZ - 1);
+            uint32_t wc = shade(g_tex[tid][ty * TEX_SZ + tx], dist, side, refl);
+            uint32_t fc = g_fb[ry * FB_W + x];
+            int rr = ((fc >> 16) & 0xFF) + ((wc >> 16) & 0xFF);
+            int rg = ((fc >> 8) & 0xFF)  + ((wc >> 8) & 0xFF);
+            int rb = (fc & 0xFF)         + (wc & 0xFF);
+            /* Subtle marble tile grid line */
+            if (((ry + x) & 31) == 0 || ((ry - x) & 31) == 0) { rr -= 8; rg -= 8; rb -= 6; }
+            g_fb[ry * FB_W + x] = pack_rgb(rr, rg, rb);
+            ref_tp -= stp;
+            if (ref_tp < 0.0) ref_tp = 0.0;
+        }
+    }
+
+    render_sprites(half);
+
+    /* Crosshair */
+    int cx = FB_W / 2, cy = VIEW_H / 2;
+    draw_rect(cx - 8, cy, 6, 1, 0xFACC15); draw_rect(cx + 3, cy, 6, 1, 0xFACC15);
+    draw_rect(cx, cy - 8, 1, 6, 0xFACC15); draw_rect(cx, cy + 3, 1, 6, 0xFACC15);
+
+    /* Classic Wolfenstein MP40/Pistol */
+    int recoil = g_flash > 0 ? 14 : 0;
+    int gx = FB_W / 2 - 44, gy = VIEW_H - 110 + recoil + bob_y;
+    draw_rect(gx + 26, gy, 36, 72, pack_rgb(92, 98, 112));
+    draw_rect(gx + 34, gy, 20, 68, pack_rgb(132, 138, 152));
+    draw_rect(gx + 22, gy + 66, 44, 52, pack_rgb(38, 42, 52));
+    draw_rect(gx + 30, gy + 74, 28, 38, pack_rgb(66, 72, 86));
+    if (g_flash > 0) {
+        for (int dy = -34; dy <= 34; ++dy)
+            for (int dx = -42; dx <= 42; ++dx)
+                if (dx * dx + dy * dy <= 1100) {
+                    int fy = gy - 6 + dy, fx = FB_W / 2 + dx;
+                    if (fy >= 0 && fy < VIEW_H && fx >= 0 && fx < FB_W)
+                        g_fb[fy * FB_W + fx] = (dx * dx + dy * dy <= 280) ? 0xFFFFFF : 0xF59E0B;
+                }
+    }
+
+    /* Compact corner minimap */
+    for (int my = 0; my < 24; ++my)
+        for (int mx = 0; mx < 24; ++mx) {
+            int c = map_cell(mx, my);
+            uint32_t mc = (c == 0) ? 0x0A1020 : (c == 1 ? 0x94A3B8 : (c == 2 ? 0x2563EB : (c == 3 ? 0xDC2626 : (c == 4 ? 0x92400E : (c == 5 ? 0x38BDF8 : 0xEAB308)))));
+            draw_rect(8 + mx * 4, 8 + my * 4, 4, 4, mc);
+        }
+    for (int i = 0; i < MAX_ENEMIES; ++i)
+        if (g_spr[i].alive) draw_rect(8 + (int)(g_spr[i].x * 4) - 1, 8 + (int)(g_spr[i].y * 4) - 1, 3, 3, 0xEF4444);
+    draw_rect(8 + (int)(g_px * 4) - 2, 8 + (int)(g_py * 4) - 2, 5, 5, 0x34D399);
+
+    /* Classic Wolfenstein 3D Royal Blue Bottom HUD */
+    draw_rect(0, VIEW_H, FB_W, FB_H - VIEW_H, pack_rgb(18, 42, 118));
+    draw_rect(0, VIEW_H, FB_W, 4, pack_rgb(148, 163, 184));
+    draw_rect(18, VIEW_H + 10, 175, 48, pack_rgb(10, 22, 68));
+    draw_rect(210, VIEW_H + 10, 175, 48, pack_rgb(10, 22, 68));
+    render_bj_face(FB_W / 2, VIEW_H + 34);
+    draw_rect(575, VIEW_H + 10, 175, 48, pack_rgb(10, 22, 68));
+    draw_rect(767, VIEW_H + 10, 175, 48, pack_rgb(10, 22, 68));
+}
+
+static LRESULT CALLBACK WolfWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_DESTROY) { g_running = 0; PostQuitMessage(0); return 0; }
+    if (msg == WM_KEYDOWN) {
+        if (wp == VK_ESCAPE) { g_running = 0; PostQuitMessage(0); return 0; }
+        if (wp == VK_SPACE) fire_weapon();
+        if (wp == 'R') reset_game();
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+#endif
+}
+
+def main() -> i32 {
+    local sx: f64 = spawn_x();
+    local sy: f64 = spawn_y();
+
+    embed {
+#if defined(_WIN32)
+        reset_game();
+        g_px = sx; g_py = sy;
+        generate_textures();
+        memset(&g_bmi, 0, sizeof(g_bmi));
+        g_bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        g_bmi.bmiHeader.biWidth = FB_W; g_bmi.bmiHeader.biHeight = -FB_H;
+        g_bmi.bmiHeader.biPlanes = 1; g_bmi.bmiHeader.biBitCount = 32;
+        g_bmi.bmiHeader.biCompression = BI_RGB;
+
+        WNDCLASSA wc = {0};
+        wc.lpfnWndProc = WolfWndProc; wc.hInstance = GetModuleHandleA(NULL);
+        wc.lpszClassName = "UplWolf3DUltra"; wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+        RegisterClassA(&wc);
+
+        HWND hwnd = CreateWindowExA(WS_EX_TOPMOST, wc.lpszClassName,
+            "UPL+ v3.4.0 - WOLFENSTEIN 3D ULTRA-HD (960x540 | REFLECTIONS) | WASD+QE/Arrows + SPACE + SHIFT + R + ESC",
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE, 70, 40, 1280, 740, NULL, NULL, wc.hInstance, NULL);
+        if (!hwnd) return 1;
+        ShowWindow(hwnd, SW_SHOWNORMAL); UpdateWindow(hwnd); SetForegroundWindow(hwnd);
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+
+        HDC hdc = GetDC(hwnd); SetBkMode(hdc, TRANSPARENT);
+        DWORD last_tick = GetTickCount(); int frames = 0; MSG msg;
+        while (g_running) {
+            while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+            int moving = 0;
+            if (g_health > 0) {
+                double sprint = (GetAsyncKeyState(VK_SHIFT) & 0x8000) ? 1.75 : 1.0;
+                double move = 0.08 * sprint, rot = 0.052;
+                if (GetAsyncKeyState('W') & 0x8000 || GetAsyncKeyState(VK_UP) & 0x8000) {
+                    double nx = g_px + g_dir_x * move, ny = g_py + g_dir_y * move;
+                    if (map_cell((int)nx, (int)g_py) == 0) g_px = nx;
+                    if (map_cell((int)g_px, (int)ny) == 0) g_py = ny;
+                    moving = 1;
+                }
+                if (GetAsyncKeyState('S') & 0x8000 || GetAsyncKeyState(VK_DOWN) & 0x8000) {
+                    double nx = g_px - g_dir_x * move, ny = g_py - g_dir_y * move;
+                    if (map_cell((int)nx, (int)g_py) == 0) g_px = nx;
+                    if (map_cell((int)g_px, (int)ny) == 0) g_py = ny;
+                    moving = 1;
+                }
+                if (GetAsyncKeyState('A') & 0x8000) {
+                    double sx_p = g_dir_y * move, sy_p = -g_dir_x * move;
+                    if (map_cell((int)(g_px + sx_p), (int)g_py) == 0) g_px += sx_p;
+                    if (map_cell((int)g_px, (int)(g_py + sy_p)) == 0) g_py += sy_p;
+                    moving = 1;
+                }
+                if (GetAsyncKeyState('D') & 0x8000) {
+                    double sx_p = -g_dir_y * move, sy_p = g_dir_x * move;
+                    if (map_cell((int)(g_px + sx_p), (int)g_py) == 0) g_px += sx_p;
+                    if (map_cell((int)g_px, (int)(g_py + sy_p)) == 0) g_py += sy_p;
+                    moving = 1;
+                }
+                if (GetAsyncKeyState('Q') & 0x8000 || GetAsyncKeyState(VK_LEFT) & 0x8000) {
+                    double od = g_dir_x; g_dir_x = g_dir_x * cos(-rot) - g_dir_y * sin(-rot); g_dir_y = od * sin(-rot) + g_dir_y * cos(-rot);
+                    double op = g_plane_x; g_plane_x = g_plane_x * cos(-rot) - g_plane_y * sin(-rot); g_plane_y = op * sin(-rot) + g_plane_y * cos(-rot);
+                }
+                if (GetAsyncKeyState('E') & 0x8000 || GetAsyncKeyState(VK_RIGHT) & 0x8000) {
+                    double od = g_dir_x; g_dir_x = g_dir_x * cos(rot) - g_dir_y * sin(rot); g_dir_y = od * sin(rot) + g_dir_y * cos(rot);
+                    double op = g_plane_x; g_plane_x = g_plane_x * cos(rot) - g_plane_y * sin(rot); g_plane_y = op * sin(rot) + g_plane_y * cos(rot);
+                }
+                if (moving) g_bob += 0.24 * sprint;
+            }
+            if (g_flash > 0) g_flash--;
+            if (g_hurt > 0) g_hurt--;
+            if (g_gold_flash > 0) g_gold_flash--;
+            update_entities();
+
+            render_frame(moving ? (int)(sin(g_bob) * 5.0) : 0);
+            RECT rc; GetClientRect(hwnd, &rc);
+            StretchDIBits(hdc, 0, 0, rc.right, rc.bottom, 0, 0, FB_W, FB_H, g_fb, &g_bmi, DIB_RGB_COLORS, SRCCOPY);
+
+            int hud_y = (int)((double)(VIEW_H + 24) * (double)rc.bottom / (double)FB_H);
+            char b1[32], b2[32], b3[32], b4[32];
+            snprintf(b1, sizeof(b1), "SCORE: %06d", g_score);
+            snprintf(b2, sizeof(b2), "HP: %d%% | K:%d/%d", g_health, g_kills, MAX_ENEMIES);
+            snprintf(b3, sizeof(b3), "AMMO: %02d", g_ammo);
+            snprintf(b4, sizeof(b4), "960x540 | %d FPS", g_fps);
+            SetTextColor(hdc, RGB(250, 204, 21));  TextOutA(hdc, (int)(rc.right * 0.04), hud_y, b1, (int)strlen(b1));
+            SetTextColor(hdc, RGB(52, 211, 153));  TextOutA(hdc, (int)(rc.right * 0.24), hud_y, b2, (int)strlen(b2));
+            SetTextColor(hdc, RGB(125, 211, 252)); TextOutA(hdc, (int)(rc.right * 0.625), hud_y, b3, (int)strlen(b3));
+            SetTextColor(hdc, RGB(248, 250, 252)); TextOutA(hdc, (int)(rc.right * 0.82), hud_y, b4, (int)strlen(b4));
+
+            frames++;
+            DWORD now = GetTickCount();
+            if (now - last_tick >= 1000) { g_fps = frames; frames = 0; last_tick = now; }
+            Sleep(10);
+        }
+        ReleaseDC(hwnd, hdc);
+#endif
+    }
+    return 0;
+}
+

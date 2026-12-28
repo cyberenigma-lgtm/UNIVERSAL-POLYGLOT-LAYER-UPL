@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <link rel="modulepreload" href="./upl_core.js"/>
 <link rel="preload" href="./upl_core.wasm" as="fetch" type="application/wasm" crossorigin/>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23070b14'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-size='18' font-weight='bold' fill='%2338bdf8'%3EU%3C/text%3E%3C/svg%3E"/>
 <title>UPL+ Live WebAssembly Playground — Real C99 Compiler in Your Browser</title>
 <style>
   :root {
@@ -104,6 +105,7 @@
   <button data-preset="es">🇪🇸 Español</button>
   <button data-preset="en">🇬🇧 English</button>
   <button data-preset="ja">🇯🇵 日本語 (Japanese)</button>
+  <button data-preset="coex">🌐 Coexistencia (Py/Go/JS/ES)</button>
   <button data-preset="cobol">🏦 COMP-3 BCD (COBOL)</button>
   <button data-preset="defer">♻️ defer LIFO</button>
   <button data-preset="ffi">🔗 extern "C" FFI</button>
@@ -192,12 +194,30 @@ fn main() -> i32 {
     let net: i64 = calculate_tax(1000);
     return 0;
 }`,
-  defer: `extern "C" fn puts(s: *i8) -> i32;
+  coex: `// One binary: ES + EN + Python + Go + JS/TS + Lua aliases
+funcion sumar_es(a: i32, b: i32) -> i32 {
+    retornar a + b;
+}
+
+def mul_py(a: i32, b: i32) -> i32 {
+    return a * b;
+}
+
+func adjust_go(v: i32) -> i32 {
+    local offset: i32 = 2;
+    return v + offset;
+}
+
+function main() -> i32 {
+    var base: i32 = sumar_es(2, 2);
+    return adjust_go(mul_py(base, 10));
+}`,
+  defer: `extern "C" fn upl_trace_step(step: i32) -> i32;
 
 fn main() -> i32 {
-    defer puts("2. LIFO cleanup: closing resource");
-    defer puts("1. LIFO cleanup: flushing buffer");
-    puts("0. Running main logic");
+    defer upl_trace_step(2); // LIFO: runs second
+    defer upl_trace_step(1); // LIFO: runs first
+    upl_trace_step(0);
     return 0;
 }`,
   ffi: `extern "C" fn abs(x: i32) -> i32;
@@ -262,9 +282,12 @@ function runCompile() {
       diagEl.textContent = diags.length
         ? diags.map(formatDiagLine).join("\n")
         : "[ERROR] Compilation failed without diagnostics.";
+      auditEl.className = "err";
+      auditEl.textContent = aud.replace(/Status\s*:\s*PASS/g, "Status : BLOCKED (error)");
       outEl.textContent = "/* Compilation blocked by uplc front-end / semantic analyzer. */";
     } else {
       diagEl.className = "ok";
+      auditEl.className = "ok";
       const warnText = diags.length ? "\n" + diags.map(formatDiagLine).join("\n") : "";
       diagEl.textContent = `[WASM OK] Compiled by real uplc in ${ms} ms (${diags.length} diagnostic(s)).${warnText}`;
       outEl.textContent = payload.c_code || "";

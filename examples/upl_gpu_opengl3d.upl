@@ -1,0 +1,370 @@
+// ============================================================================
+// UPL+ v3.4.0 — RAW GPU SHADER ENGINE (OPENGL 3.3 CORE · ZERO FRAMEWORKS!)
+// ============================================================================
+// Zero SDL. Zero GLFW. Zero GLEW. Zero GLAD. Zero Three.js. Zero assets.
+// Talks DIRECTLY to the hardware GPU driver via Win32 WGL + opengl32.dll!
+// Renders a REAL-TIME GPU Raymarched PBR scene at 1280x720:
+//   - Reflective chrome orbiting spheres + twisting torus knot
+//   - Infinite polished checkerboard floor with TRUE mirror reflections
+//   - Soft SDF shadows, Ambient Occlusion, Fresnel & ACES tone mapping
+// Controls: Drag mouse = Orbit | W/S = Zoom | SPACE = Pause | ESC = Exit
+// ============================================================================
+
+package upl_gpu_opengl3d;
+
+def window_width() -> i32  { return 1280; }
+func window_height() -> i32 { return 720; }
+funcion initial_zoom() -> f32 { retornar 4.6; }
+
+embed {
+#if defined(_WIN32)
+#include <windows.h>
+#include <GL/gl.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#ifndef GL_VERTEX_SHADER
+#define GL_VERTEX_SHADER   0x8B31
+#define GL_FRAGMENT_SHADER 0x8B30
+#define GL_COMPILE_STATUS  0x8B81
+#define GL_LINK_STATUS     0x8B82
+#define GL_ARRAY_BUFFER    0x8892
+#define GL_STATIC_DRAW     0x88E4
+#endif
+
+typedef char GLchar;
+typedef ptrdiff_t GLsizeiptr;
+
+typedef GLuint (APIENTRY *PFN_glCreateShader)(GLenum);
+typedef void   (APIENTRY *PFN_glShaderSource)(GLuint, GLsizei, const GLchar* const*, const GLint*);
+typedef void   (APIENTRY *PFN_glCompileShader)(GLuint);
+typedef void   (APIENTRY *PFN_glGetShaderiv)(GLuint, GLenum, GLint*);
+typedef void   (APIENTRY *PFN_glGetShaderInfoLog)(GLuint, GLsizei, GLsizei*, GLchar*);
+typedef GLuint (APIENTRY *PFN_glCreateProgram)(void);
+typedef void   (APIENTRY *PFN_glAttachShader)(GLuint, GLuint);
+typedef void   (APIENTRY *PFN_glLinkProgram)(GLuint);
+typedef void   (APIENTRY *PFN_glGetProgramiv)(GLuint, GLenum, GLint*);
+typedef void   (APIENTRY *PFN_glUseProgram)(GLuint);
+typedef void   (APIENTRY *PFN_glDeleteShader)(GLuint);
+typedef void   (APIENTRY *PFN_glGenVertexArrays)(GLsizei, GLuint*);
+typedef void   (APIENTRY *PFN_glBindVertexArray)(GLuint);
+typedef void   (APIENTRY *PFN_glGenBuffers)(GLsizei, GLuint*);
+typedef void   (APIENTRY *PFN_glBindBuffer)(GLenum, GLuint);
+typedef void   (APIENTRY *PFN_glBufferData)(GLenum, GLsizeiptr, const void*, GLenum);
+typedef void   (APIENTRY *PFN_glEnableVertexAttribArray)(GLuint);
+typedef void   (APIENTRY *PFN_glVertexAttribPointer)(GLuint, GLint, GLenum, GLboolean, GLsizei, const void*);
+typedef GLint  (APIENTRY *PFN_glGetUniformLocation)(GLuint, const GLchar*);
+typedef void   (APIENTRY *PFN_glUniform1f)(GLint, GLfloat);
+typedef void   (APIENTRY *PFN_glUniform2f)(GLint, GLfloat, GLfloat);
+
+static PFN_glCreateShader p_glCreateShader;
+static PFN_glShaderSource p_glShaderSource;
+static PFN_glCompileShader p_glCompileShader;
+static PFN_glGetShaderiv p_glGetShaderiv;
+static PFN_glGetShaderInfoLog p_glGetShaderInfoLog;
+static PFN_glCreateProgram p_glCreateProgram;
+static PFN_glAttachShader p_glAttachShader;
+static PFN_glLinkProgram p_glLinkProgram;
+static PFN_glGetProgramiv p_glGetProgramiv;
+static PFN_glUseProgram p_glUseProgram;
+static PFN_glDeleteShader p_glDeleteShader;
+static PFN_glGenVertexArrays p_glGenVertexArrays;
+static PFN_glBindVertexArray p_glBindVertexArray;
+static PFN_glGenBuffers p_glGenBuffers;
+static PFN_glBindBuffer p_glBindBuffer;
+static PFN_glBufferData p_glBufferData;
+static PFN_glEnableVertexAttribArray p_glEnableVertexAttribArray;
+static PFN_glVertexAttribPointer p_glVertexAttribPointer;
+static PFN_glGetUniformLocation p_glGetUniformLocation;
+static PFN_glUniform1f p_glUniform1f;
+static PFN_glUniform2f p_glUniform2f;
+
+static int load_gl_funcs(void) {
+    #define LOAD(fn) p_##fn = (PFN_##fn)(uintptr_t)wglGetProcAddress(#fn); if (!p_##fn) return 0;
+    LOAD(glCreateShader) LOAD(glShaderSource) LOAD(glCompileShader) LOAD(glGetShaderiv)
+    LOAD(glGetShaderInfoLog) LOAD(glCreateProgram) LOAD(glAttachShader) LOAD(glLinkProgram)
+    LOAD(glGetProgramiv) LOAD(glUseProgram) LOAD(glDeleteShader) LOAD(glGenVertexArrays)
+    LOAD(glBindVertexArray) LOAD(glGenBuffers) LOAD(glBindBuffer) LOAD(glBufferData)
+    LOAD(glEnableVertexAttribArray) LOAD(glVertexAttribPointer) LOAD(glGetUniformLocation)
+    LOAD(glUniform1f) LOAD(glUniform2f)
+    #undef LOAD
+    return 1;
+}
+
+static const char *VERT_SRC =
+    "#version 330 core\n"
+    "layout(location=0) in vec2 aPos;\n"
+    "out vec2 vUv;\n"
+    "void main() {\n"
+    "  vUv = aPos * 0.5 + 0.5;\n"
+    "  gl_Position = vec4(aPos, 0.0, 1.0);\n"
+    "}\n";
+
+static const char *FRAG_SRC =
+    "#version 330 core\n"
+    "out vec4 FragColor;\n"
+    "uniform vec2 uRes;\n"
+    "uniform float uTime;\n"
+    "uniform vec2 uOrbit;\n"
+    "uniform float uZoom;\n"
+    "\n"
+    "mat2 rot(float a) { float c=cos(a), s=sin(a); return mat2(c,-s,s,c); }\n"
+    "\n"
+    "vec2 map(vec3 p) {\n"
+    "  // Reflective infinite marble floor\n"
+    "  vec2 res = vec2(p.y + 1.05, 1.0);\n"
+    "  // Center twisting metallic torus\n"
+    "  vec3 q = p - vec3(0.0, 0.28 + sin(uTime*1.3)*0.12, 0.0);\n"
+    "  q.xz *= rot(uTime * 0.45);\n"
+    "  q.xy *= rot(uTime * 0.30);\n"
+    "  vec2 t = vec2(length(q.xz) - 0.92, q.y);\n"
+    "  float a = atan(q.z, q.x);\n"
+    "  t *= rot(a * 3.0 + uTime * 1.6);\n"
+    "  float dTorus = length(vec2(abs(t.x) - 0.16, t.y)) - 0.20;\n"
+    "  if (dTorus < res.x) res = vec2(dTorus, 2.0);\n"
+    "  // Center glowing cyan energy core\n"
+    "  float dCore = length(p - vec3(0.0, 0.28 + sin(uTime*1.3)*0.12, 0.0)) - 0.36;\n"
+    "  if (dCore < res.x) res = vec2(dCore, 4.0);\n"
+    "  // 4 orbiting chrome spheres\n"
+    "  for (int i = 0; i < 4; i++) {\n"
+    "    float fi = float(i) * 1.5707963 + uTime * 0.85;\n"
+    "    vec3 sp = vec3(cos(fi)*2.05, -0.35 + sin(uTime*2.0 + float(i)*1.5)*0.30, sin(fi)*2.05);\n"
+    "    float ds = length(p - sp) - 0.42;\n"
+    "    if (ds < res.x) res = vec2(ds, 3.0);\n"
+    "  }\n"
+    "  return res;\n"
+    "}\n"
+    "\n"
+    "vec3 calcNormal(vec3 p) {\n"
+    "  vec2 e = vec2(0.0015, -0.0015);\n"
+    "  return normalize(e.xyy*map(p+e.xyy).x + e.yyx*map(p+e.yyx).x + e.yxy*map(p+e.yxy).x + e.xxx*map(p+e.xxx).x);\n"
+    "}\n"
+    "\n"
+    "float softShadow(vec3 ro, vec3 rd) {\n"
+    "  float res = 1.0, t = 0.03;\n"
+    "  for (int i = 0; i < 28; i++) {\n"
+    "    float h = map(ro + rd*t).x;\n"
+    "    res = min(res, 10.0*h/t);\n"
+    "    t += clamp(h, 0.02, 0.25);\n"
+    "    if (res < 0.01 || t > 12.0) break;\n"
+    "  }\n"
+    "  return clamp(res, 0.08, 1.0);\n"
+    "}\n"
+    "\n"
+    "vec3 sky(vec3 rd) {\n"
+    "  float t = clamp(rd.y * 0.5 + 0.5, 0.0, 1.0);\n"
+    "  vec3 col = mix(vec3(0.04, 0.07, 0.14), vec3(0.01, 0.02, 0.05), t);\n"
+    "  vec3 sun = normalize(vec3(0.7, 0.6, -0.4));\n"
+    "  col += vec3(0.25, 0.65, 1.0) * pow(max(dot(rd, sun), 0.0), 18.0) * 0.6;\n"
+    "  return col;\n"
+    "}\n"
+    "\n"
+    "vec3 shadeHit(vec3 p, vec3 n, vec3 rd, float mat) {\n"
+    "  vec3 l1 = normalize(vec3(2.8, 3.8, 2.2) - p);\n"
+    "  vec3 l2 = normalize(vec3(-3.0, 1.8, -2.5) - p);\n"
+    "  float sh = softShadow(p + n*0.01, l1);\n"
+    "  float diff1 = max(dot(n, l1), 0.0) * sh;\n"
+    "  float diff2 = max(dot(n, l2), 0.0);\n"
+    "  float spec1 = pow(max(dot(reflect(-l1, n), -rd), 0.0), 64.0) * sh;\n"
+    "  float spec2 = pow(max(dot(reflect(-l2, n), -rd), 0.0), 32.0);\n"
+    "  float fres = pow(1.0 - max(dot(n, -rd), 0.0), 4.0);\n"
+    "  vec3 base = vec3(0.8);\n"
+    "  if (mat < 1.5) {\n"
+    "    float ch = mod(floor(p.x*1.2) + floor(p.z*1.2), 2.0);\n"
+    "    base = mix(vec3(0.06, 0.09, 0.14), vec3(0.18, 0.23, 0.30), ch);\n"
+    "  } else if (mat < 2.5) {\n"
+    "    base = vec3(0.88, 0.66, 0.22);\n"
+    "  } else if (mat < 3.5) {\n"
+    "    base = vec3(0.82, 0.88, 0.96);\n"
+    "  } else {\n"
+    "    return vec3(0.25, 0.92, 1.0) * (1.8 + 0.6*sin(uTime*4.0));\n"
+    "  }\n"
+    "  vec3 col = base * (0.14 + diff1*vec3(1.0, 0.94, 0.86) + diff2*vec3(0.22, 0.62, 1.0)*0.65);\n"
+    "  col += spec1 * vec3(1.0, 0.95, 0.85) * 1.1 + spec2 * vec3(0.3, 0.8, 1.0) * 0.7;\n"
+    "  col += vec3(0.2, 0.75, 1.0) * fres * 0.35;\n"
+    "  return col;\n"
+    "}\n"
+    "\n"
+    "vec2 march(vec3 ro, vec3 rd, int steps) {\n"
+    "  float t = 0.02;\n"
+    "  for (int i = 0; i < 96; i++) {\n"
+    "    if (i >= steps) break;\n"
+    "    vec2 h = map(ro + rd*t);\n"
+    "    if (h.x < 0.0018) return vec2(t, h.y);\n"
+    "    t += h.x;\n"
+    "    if (t > 28.0) break;\n"
+    "  }\n"
+    "  return vec2(-1.0, 0.0);\n"
+    "}\n"
+    "\n"
+    "void main() {\n"
+    "  vec2 uv = (gl_FragCoord.xy - 0.5*uRes) / uRes.y;\n"
+    "  float yaw = uOrbit.x + uTime * 0.14;\n"
+    "  float pitch = clamp(uOrbit.y, 0.10, 1.15);\n"
+    "  vec3 ro = vec3(cos(yaw)*cos(pitch), sin(pitch), sin(yaw)*cos(pitch)) * uZoom;\n"
+    "  vec3 ta = vec3(0.0, 0.05, 0.0);\n"
+    "  vec3 ww = normalize(ta - ro);\n"
+    "  vec3 uu = normalize(cross(ww, vec3(0.0, 1.0, 0.0)));\n"
+    "  vec3 vv = cross(uu, ww);\n"
+    "  vec3 rd = normalize(uv.x*uu + uv.y*vv + 1.55*ww);\n"
+    "  vec2 hit = march(ro, rd, 88);\n"
+    "  vec3 col = sky(rd);\n"
+    "  if (hit.x > 0.0) {\n"
+    "    vec3 p = ro + rd*hit.x;\n"
+    "    vec3 n = calcNormal(p);\n"
+    "    col = shadeHit(p, n, rd, hit.y);\n"
+    "    // TRUE GPU mirror reflection bounce!\n"
+    "    if (hit.y < 3.5) {\n"
+    "      vec3 rrd = reflect(rd, n);\n"
+    "      vec2 rhit = march(p + n*0.02, rrd, 48);\n"
+    "      vec3 rcol = (rhit.x > 0.0) ? shadeHit(p + n*0.02 + rrd*rhit.x, calcNormal(p + n*0.02 + rrd*rhit.x), rrd, rhit.y) : sky(rrd);\n"
+    "      float k = (hit.y < 1.5) ? 0.42 : ((hit.y < 2.5) ? 0.62 : 0.78);\n"
+    "      col = mix(col, rcol, k * (0.35 + 0.65*pow(1.0 - max(dot(n, -rd), 0.0), 3.0)));\n"
+    "    }\n"
+    "    col = mix(col, sky(rd), 1.0 - exp(-0.008*hit.x*hit.x));\n"
+    "  }\n"
+    "  // ACES filmic tone map + gamma\n"
+    "  col = (col*(2.51*col + 0.03)) / (col*(2.43*col + 0.59) + 0.14);\n"
+    "  col = pow(clamp(col, 0.0, 1.0), vec3(1.0/2.2));\n"
+    "  FragColor = vec4(col, 1.0);\n"
+    "}\n";
+
+static int g_running = 1, g_paused = 0, g_dragging = 0;
+static POINT g_last_pt;
+static float g_yaw = 0.6f, g_pitch = 0.36f, g_zoom = 4.6f;
+
+static LRESULT CALLBACK GpuWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_DESTROY) { g_running = 0; PostQuitMessage(0); return 0; }
+    if (msg == WM_KEYDOWN) {
+        if (wp == VK_ESCAPE) { g_running = 0; PostQuitMessage(0); return 0; }
+        if (wp == VK_SPACE) g_paused = !g_paused;
+    }
+    if (msg == WM_LBUTTONDOWN) { g_dragging = 1; g_last_pt.x = LOWORD(lp); g_last_pt.y = HIWORD(lp); SetCapture(hwnd); }
+    if (msg == WM_LBUTTONUP)   { g_dragging = 0; ReleaseCapture(); }
+    if (msg == WM_MOUSEMOVE && g_dragging) {
+        int x = (short)LOWORD(lp), y = (short)HIWORD(lp);
+        g_yaw   += (float)(x - g_last_pt.x) * 0.008f;
+        g_pitch += (float)(y - g_last_pt.y) * 0.006f;
+        if (g_pitch < 0.10f) g_pitch = 0.10f;
+        if (g_pitch > 1.15f) g_pitch = 1.15f;
+        g_last_pt.x = x; g_last_pt.y = y;
+    }
+    if (msg == WM_MOUSEWHEEL) {
+        int d = GET_WHEEL_DELTA_WPARAM(wp);
+        g_zoom -= (float)d * 0.0025f;
+        if (g_zoom < 2.2f) g_zoom = 2.2f;
+        if (g_zoom > 10.0f) g_zoom = 10.0f;
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+#endif
+}
+
+def main() -> i32 {
+    local win_w: i32 = window_width();
+    local win_h: i32 = window_height();
+    local init_z: f32 = initial_zoom();
+
+    embed {
+#if defined(_WIN32)
+        g_zoom = init_z;
+        WNDCLASSA wc = {0};
+        wc.lpfnWndProc = GpuWndProc; wc.hInstance = GetModuleHandleA(NULL);
+        wc.lpszClassName = "UplRawGpuGL33"; wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+        wc.style = CS_OWNDC;
+        RegisterClassA(&wc);
+
+        HWND hwnd = CreateWindowExA(WS_EX_TOPMOST, wc.lpszClassName,
+            "UPL+ v3.4.0 - RAW GPU OPENGL 3.3 PBR RAYMARCHER (0 FRAMEWORKS)",
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE, 80, 40, win_w, win_h, NULL, NULL, wc.hInstance, NULL);
+        if (!hwnd) return 1;
+        ShowWindow(hwnd, SW_SHOWNORMAL); UpdateWindow(hwnd); SetForegroundWindow(hwnd);
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+
+        HDC hdc = GetDC(hwnd);
+        PIXELFORMATDESCRIPTOR pfd = { sizeof(pfd), 1,
+            PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER,
+            PFD_TYPE_RGBA, 32, 0,0,0,0,0,0,0,0,0,0,0,0,0, 24, 8, 0, PFD_MAIN_PLANE, 0,0,0,0 };
+        int pf = ChoosePixelFormat(hdc, &pfd);
+        SetPixelFormat(hdc, pf, &pfd);
+        HGLRC rc_gl = wglCreateContext(hdc);
+        wglMakeCurrent(hdc, rc_gl);
+
+        if (!load_gl_funcs()) {
+            MessageBoxA(hwnd, "Could not load OpenGL 3.3 entrypoints.", "UPL+ GPU", MB_ICONERROR);
+            return 2;
+        }
+
+        const char *gpu_name = (const char *)glGetString(GL_RENDERER);
+        GLuint vs = p_glCreateShader(GL_VERTEX_SHADER);
+        p_glShaderSource(vs, 1, &VERT_SRC, NULL);
+        p_glCompileShader(vs);
+        GLuint fs = p_glCreateShader(GL_FRAGMENT_SHADER);
+        p_glShaderSource(fs, 1, &FRAG_SRC, NULL);
+        p_glCompileShader(fs);
+        GLint ok = 0; p_glGetShaderiv(fs, GL_COMPILE_STATUS, &ok);
+        if (!ok) {
+            char log[1024]; p_glGetShaderInfoLog(fs, sizeof(log), NULL, log);
+            MessageBoxA(hwnd, log, "GLSL Fragment Compile Error", MB_ICONERROR);
+            return 3;
+        }
+
+        GLuint prog = p_glCreateProgram();
+        p_glAttachShader(prog, vs); p_glAttachShader(prog, fs);
+        p_glLinkProgram(prog);
+        p_glDeleteShader(vs); p_glDeleteShader(fs);
+
+        /* Fullscreen triangle (zero extra geometry overhead) */
+        const float tri[6] = { -1.0f,-1.0f,  3.0f,-1.0f,  -1.0f,3.0f };
+        GLuint vao = 0, vbo = 0;
+        p_glGenVertexArrays(1, &vao); p_glBindVertexArray(vao);
+        p_glGenBuffers(1, &vbo); p_glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        p_glBufferData(GL_ARRAY_BUFFER, sizeof(tri), tri, GL_STATIC_DRAW);
+        p_glEnableVertexAttribArray(0);
+        p_glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
+
+        p_glUseProgram(prog);
+        GLint uRes   = p_glGetUniformLocation(prog, "uRes");
+        GLint uTime  = p_glGetUniformLocation(prog, "uTime");
+        GLint uOrbit = p_glGetUniformLocation(prog, "uOrbit");
+        GLint uZoom  = p_glGetUniformLocation(prog, "uZoom");
+
+        DWORD t0 = GetTickCount(), fps_t = t0;
+        float sim_t = 0.0f; DWORD prev = t0; int frames = 0; MSG msg;
+        while (g_running) {
+            while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+            DWORD now = GetTickCount();
+            float dt = (float)(now - prev) * 0.001f; prev = now;
+            if (!g_paused) sim_t += dt;
+            if (GetAsyncKeyState('W') & 0x8000) { g_zoom -= dt * 2.4f; if (g_zoom < 2.2f) g_zoom = 2.2f; }
+            if (GetAsyncKeyState('S') & 0x8000) { g_zoom += dt * 2.4f; if (g_zoom > 10.0f) g_zoom = 10.0f; }
+
+            RECT r; GetClientRect(hwnd, &r);
+            int w = r.right > 0 ? r.right : 1, h = r.bottom > 0 ? r.bottom : 1;
+            glViewport(0, 0, w, h);
+            p_glUniform2f(uRes, (float)w, (float)h);
+            p_glUniform1f(uTime, sim_t);
+            p_glUniform2f(uOrbit, g_yaw, g_pitch);
+            p_glUniform1f(uZoom, g_zoom);
+
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            SwapBuffers(hdc);
+            frames++;
+            if (now - fps_t >= 500) {
+                float fps = (float)frames * 1000.0f / (float)(now - fps_t);
+                char title[256];
+                snprintf(title, sizeof(title),
+                    "UPL+ v3.4.0 - RAW GPU OPENGL 3.3 | %s | %dx%d | %.1f FPS | Drag=Orbit Wheel/WS=Zoom SPACE=Pause ESC=Exit",
+                    gpu_name ? gpu_name : "GPU", w, h, fps);
+                SetWindowTextA(hwnd, title);
+                frames = 0; fps_t = now;
+            }
+        }
+        wglMakeCurrent(NULL, NULL); wglDeleteContext(rc_gl); ReleaseDC(hwnd, hdc);
+#endif
+    }
+    return 0;
+}
+

@@ -1,0 +1,397 @@
+// ============================================================================
+// UPL+ v3.4.0 — PANG! CLASSIC ARCADE (NATIVE WIN32 · < 60 KB · 0 DEPS)
+// ============================================================================
+// Classic Buster Bros / Pang arcade in pure UPL+ + Win32 StretchDIBits!
+// Real bouncing balls that split (XL -> L -> M -> S -> POP!), vertical harpoon
+// rope, 4 escalating levels with sunset/night palettes, 3 lives, score & HUD.
+// Controls: A/D or Left/Right | SPACE/W/Up = Harpoon | R = Restart | ESC = Exit
+// ============================================================================
+
+package pang_arcade;
+
+def level_ball_count(lvl: i32) -> i32 {
+    if (lvl <= 1) { return 2; }
+    if (lvl == 2) { return 3; }
+    if (lvl == 3) { return 4; }
+    return 5;
+}
+
+funcion points_for_size(sz: i32) -> i32 {
+    si (sz == 3) { retornar 100; }
+    si (sz == 2) { retornar 200; }
+    si (sz == 1) { retornar 350; }
+    retornar 500;
+}
+
+func floor_y() -> i32 { return 352; }
+
+embed {
+#if defined(_WIN32)
+#include <windows.h>
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+#include <stdio.h>
+
+#define FB_W 640
+#define FB_H 400
+#define MAX_BALLS 48
+#define MAX_PARTS 64
+
+typedef struct {
+    double x, y, vx, vy;
+    int size;    /* 3=XL(r=28), 2=L(r=20), 1=M(r=13), 0=S(r=8) */
+    int alive;
+    uint32_t col;
+} Ball;
+
+typedef struct {
+    double x, y, vx, vy;
+    int life;
+    uint32_t col;
+} Particle;
+
+static uint32_t g_fb[FB_W * FB_H];
+static Ball     g_balls[MAX_BALLS];
+static Particle g_parts[MAX_PARTS];
+
+static double g_px = 320.0;
+static int    g_lives = 3, g_score = 0, g_level = 1, g_invuln = 0;
+static int    g_rope_active = 0;
+static double g_rope_x = 0.0, g_rope_top = 0.0;
+static int    g_game_over = 0, g_victory = 0, g_clear_cd = 0;
+static int    g_running = 1, g_tick = 0;
+static BITMAPINFO g_bmi;
+
+int32_t level_ball_count(int32_t lvl);
+int32_t points_for_size(int32_t sz);
+int32_t floor_y(void);
+
+static const int    BALL_RAD[4]   = { 8, 13, 20, 28 };
+static const double BALL_BOUNCE[4]= { -6.1, -7.2, -8.3, -9.2 };
+
+static uint32_t pack_rgb(int r, int g, int b) {
+    if (r < 0) r = 0; if (r > 255) r = 255;
+    if (g < 0) g = 0; if (g > 255) g = 255;
+    if (b < 0) b = 0; if (b > 255) b = 255;
+    return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
+
+static uint32_t ball_color_for_size(int sz) {
+    if (sz == 3) return 0xEF4444; /* Red XL */
+    if (sz == 2) return 0xF97316; /* Orange L */
+    if (sz == 1) return 0x22C55E; /* Emerald M */
+    return 0x38BDF8;              /* Cyan S */
+}
+
+static void spawn_ball(double x, double y, double vx, double vy, int size) {
+    for (int i = 0; i < MAX_BALLS; ++i) {
+        if (!g_balls[i].alive) {
+            g_balls[i].x = x; g_balls[i].y = y;
+            g_balls[i].vx = vx; g_balls[i].vy = vy;
+            g_balls[i].size = size;
+            g_balls[i].alive = 1;
+            g_balls[i].col = ball_color_for_size(size);
+            return;
+        }
+    }
+}
+
+static void spawn_pop(double x, double y, uint32_t col) {
+    int spawned = 0;
+    for (int i = 0; i < MAX_PARTS && spawned < 10; ++i) {
+        if (g_parts[i].life <= 0) {
+            double ang = (double)spawned * 0.6283;
+            g_parts[i].x = x; g_parts[i].y = y;
+            g_parts[i].vx = cos(ang) * (2.0 + (spawned % 3));
+            g_parts[i].vy = sin(ang) * (2.0 + (spawned % 2)) - 1.5;
+            g_parts[i].life = 18;
+            g_parts[i].col = col;
+            spawned++;
+        }
+    }
+}
+
+static void setup_level(int lvl) {
+    memset(g_balls, 0, sizeof(g_balls));
+    g_rope_active = 0;
+    g_px = FB_W / 2.0;
+    g_invuln = 60;
+    int cnt = level_ball_count(lvl);
+    int start_sz = (lvl >= 3) ? 3 : 2;
+    for (int i = 0; i < cnt; ++i) {
+        double bx = 110.0 + (double)i * ((double)(FB_W - 220) / (double)(cnt > 1 ? cnt - 1 : 1));
+        double vx = (i & 1) ? -2.2 : 2.2;
+        spawn_ball(bx, 95.0 + (i % 2) * 28.0, vx, -2.0, start_sz);
+    }
+}
+
+static void reset_game(void) {
+    g_lives = 3; g_score = 0; g_level = 1;
+    g_game_over = 0; g_victory = 0; g_clear_cd = 0;
+    memset(g_parts, 0, sizeof(g_parts));
+    setup_level(1);
+}
+
+static void draw_rect(int x0, int y0, int w, int h, uint32_t col) {
+    for (int y = y0; y < y0 + h; ++y) {
+        if (y < 0 || y >= FB_H) continue;
+        for (int x = x0; x < x0 + w; ++x)
+            if (x >= 0 && x < FB_W) g_fb[y * FB_W + x] = col;
+    }
+}
+
+static void draw_ball(double cx, double cy, int r, uint32_t col) {
+    int br = (col >> 16) & 0xFF, bg = (col >> 8) & 0xFF, bb = col & 0xFF;
+    int y0 = (int)(cy - r), y1 = (int)(cy + r);
+    int x0 = (int)(cx - r), x1 = (int)(cx + r);
+    for (int y = y0; y <= y1; ++y) {
+        if (y < 0 || y >= FB_H) continue;
+        for (int x = x0; x <= x1; ++x) {
+            if (x < 0 || x >= FB_W) continue;
+            double dx = x - cx, dy = y - cy;
+            double d2 = dx * dx + dy * dy;
+            if (d2 > (double)(r * r)) continue;
+            if (d2 > (double)((r - 2) * (r - 2))) {
+                g_fb[y * FB_W + x] = 0x0F172A; /* dark outline */
+            } else {
+                double shade = 1.0 - (d2 / (double)(r * r)) * 0.45;
+                int spec = ((x - (cx - r * 0.35)) * (x - (cx - r * 0.35)) + (y - (cy - r * 0.35)) * (y - (cy - r * 0.35)) < (double)(r * r) * 0.08);
+                if (spec) g_fb[y * FB_W + x] = 0xFFFFFF;
+                else g_fb[y * FB_W + x] = pack_rgb((int)(br * shade), (int)(bg * shade), (int)(bb * shade));
+            }
+        }
+    }
+}
+
+static void update_game(void) {
+    if (g_game_over || g_victory) return;
+    int fy = floor_y();
+
+    if (g_clear_cd > 0) {
+        g_clear_cd--;
+        if (g_clear_cd == 0) {
+            if (g_level >= 4) { g_victory = 1; }
+            else { g_level++; setup_level(g_level); }
+        }
+        return;
+    }
+
+    if (g_invuln > 0) g_invuln--;
+
+    /* Player movement */
+    double spd = 4.6;
+    if (GetAsyncKeyState('A') & 0x8000 || GetAsyncKeyState(VK_LEFT) & 0x8000)  g_px -= spd;
+    if (GetAsyncKeyState('D') & 0x8000 || GetAsyncKeyState(VK_RIGHT) & 0x8000) g_px += spd;
+    if (g_px < 28.0) g_px = 28.0;
+    if (g_px > FB_W - 28.0) g_px = FB_W - 28.0;
+
+    /* Harpoon rope upward */
+    if (g_rope_active) {
+        g_rope_top -= 10.5;
+        if (g_rope_top <= 34.0) g_rope_active = 0;
+    }
+
+    /* Update particles */
+    for (int i = 0; i < MAX_PARTS; ++i) {
+        if (g_parts[i].life > 0) {
+            g_parts[i].x += g_parts[i].vx;
+            g_parts[i].y += g_parts[i].vy;
+            g_parts[i].vy += 0.22;
+            g_parts[i].life--;
+        }
+    }
+
+    /* Update balls & collisions */
+    int alive_count = 0;
+    for (int i = 0; i < MAX_BALLS; ++i) {
+        Ball *b = &g_balls[i];
+        if (!b->alive) continue;
+        alive_count++;
+
+        int r = BALL_RAD[b->size];
+        b->vy += 0.165;
+        b->x += b->vx;
+        b->y += b->vy;
+
+        if (b->x - r < 14) { b->x = 14 + r; b->vx = fabs(b->vx); }
+        if (b->x + r > FB_W - 14) { b->x = FB_W - 14 - r; b->vx = -fabs(b->vx); }
+        if (b->y - r < 34) { b->y = 34 + r; b->vy = fabs(b->vy); }
+        if (b->y + r >= fy) {
+            b->y = fy - r;
+            b->vy = BALL_BOUNCE[b->size];
+        }
+
+        /* Rope collision (hits anywhere along the vertical cable!) */
+        if (g_rope_active && b->y + r >= g_rope_top && b->y - r <= fy) {
+            if (fabs(b->x - g_rope_x) <= (double)(r + 3)) {
+                g_rope_active = 0;
+                g_score += points_for_size(b->size);
+                spawn_pop(b->x, b->y, b->col);
+                int sz = b->size;
+                double bx = b->x, by = b->y;
+                b->alive = 0;
+                if (sz > 0) {
+                    spawn_ball(bx - 6.0, by, -2.35, -4.4, sz - 1);
+                    spawn_ball(bx + 6.0, by,  2.35, -4.4, sz - 1);
+                }
+                continue;
+            }
+        }
+
+        /* Player hit check */
+        if (g_invuln == 0) {
+            double dx = b->x - g_px;
+            double dy = b->y - (double)(fy - 18);
+            if (dx * dx + dy * dy < (double)((r + 10) * (r + 10))) {
+                g_lives--;
+                spawn_pop(g_px, fy - 18, 0xF87171);
+                if (g_lives <= 0) { g_game_over = 1; }
+                else { g_invuln = 90; g_rope_active = 0; }
+            }
+        }
+    }
+
+    if (alive_count == 0) g_clear_cd = 75;
+}
+
+static void render_frame(void) {
+    int fy = floor_y();
+
+    /* Dynamic sky backdrop per level */
+    for (int y = 0; y < fy; ++y) {
+        int t = (y * 100) / fy;
+        uint32_t sky;
+        if (g_level == 1)      sky = pack_rgb(16 + t / 2, 26 + t / 3, 62 + (100 - t) / 2);
+        else if (g_level == 2) sky = pack_rgb(48 + t, 22 + t / 3, 42 + (100 - t) / 2);
+        else if (g_level == 3) sky = pack_rgb(12 + t / 4, 38 + t / 2, 54 + (100 - t) / 3);
+        else                   sky = pack_rgb(24 + t / 3, 12 + t / 4, 48 + (100 - t) / 2);
+        uint32_t *row = g_fb + y * FB_W;
+        for (int x = 0; x < FB_W; ++x) row[x] = sky;
+    }
+
+    /* Distant mountain silhouette */
+    for (int x = 14; x < FB_W - 14; ++x) {
+        int mh = 55 + (int)(sin(x * 0.018) * 28.0 + cos(x * 0.043) * 14.0);
+        for (int y = fy - mh; y < fy; ++y)
+            if (y >= 34) g_fb[y * FB_W + x] = pack_rgb(18, 24, 42);
+    }
+
+    /* Arena frame walls & brick floor */
+    draw_rect(0, 0, FB_W, 34, pack_rgb(18, 24, 38));
+    draw_rect(0, 32, FB_W, 3, pack_rgb(56, 189, 248));
+    draw_rect(0, 34, 14, fy - 34, pack_rgb(76, 84, 102));
+    draw_rect(FB_W - 14, 34, 14, fy - 34, pack_rgb(76, 84, 102));
+    draw_rect(0, fy, FB_W, FB_H - fy, pack_rgb(92, 46, 32));
+    for (int y = fy; y < FB_H; y += 12) draw_rect(0, y, FB_W, 2, pack_rgb(48, 24, 18));
+    for (int x = 0; x < FB_W; x += 32) draw_rect(x, fy, 2, FB_H - fy, pack_rgb(48, 24, 18));
+
+    /* Harpoon rope */
+    if (g_rope_active) {
+        int rx = (int)g_rope_x;
+        for (int y = (int)g_rope_top; y < fy; ++y) {
+            int wave = ((y + g_tick * 2) % 8 < 4) ? 0 : 1;
+            draw_rect(rx - 1 + wave, y, 2, 1, 0xE2E8F0);
+        }
+        /* Arrow tip */
+        draw_rect(rx - 4, (int)g_rope_top, 8, 4, 0x38BDF8);
+        draw_rect(rx - 2, (int)g_rope_top - 4, 4, 4, 0xFFFFFF);
+    }
+
+    /* Bouncing balls */
+    for (int i = 0; i < MAX_BALLS; ++i) {
+        if (g_balls[i].alive) draw_ball(g_balls[i].x, g_balls[i].y, BALL_RAD[g_balls[i].size], g_balls[i].col);
+    }
+
+    /* Pop particles */
+    for (int i = 0; i < MAX_PARTS; ++i) {
+        if (g_parts[i].life > 0) draw_rect((int)g_parts[i].x - 2, (int)g_parts[i].y - 2, 4, 4, g_parts[i].col);
+    }
+
+    /* Player sprite (flickers during invulnerability) */
+    if (g_invuln == 0 || (g_tick & 4)) {
+        int px = (int)g_px;
+        draw_rect(px - 10, fy - 24, 20, 16, 0x2563EB); /* jacket */
+        draw_rect(px - 7,  fy - 36, 14, 12, 0xFCD34D); /* head */
+        draw_rect(px - 8,  fy - 39, 16, 5,  0xEF4444); /* cap */
+        draw_rect(px - 8,  fy - 8,  6,  8,  0x1E293B); /* left leg */
+        draw_rect(px + 2,  fy - 8,  6,  8,  0x1E293B); /* right leg */
+        draw_rect(px - 3,  fy - 30, 6,  3,  0x0F172A); /* visor */
+    }
+}
+
+static LRESULT CALLBACK PangWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_DESTROY) { g_running = 0; PostQuitMessage(0); return 0; }
+    if (msg == WM_KEYDOWN) {
+        if (wp == VK_ESCAPE) { g_running = 0; PostQuitMessage(0); return 0; }
+        if ((wp == VK_SPACE || wp == VK_UP || wp == 'W') && !g_rope_active && !g_game_over && !g_victory) {
+            g_rope_active = 1;
+            g_rope_x = g_px;
+            g_rope_top = (double)(floor_y() - 30);
+        }
+        if (wp == 'R') reset_game();
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+#endif
+}
+
+def main() -> i32 {
+    embed {
+#if defined(_WIN32)
+        reset_game();
+        memset(&g_bmi, 0, sizeof(g_bmi));
+        g_bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        g_bmi.bmiHeader.biWidth = FB_W; g_bmi.bmiHeader.biHeight = -FB_H;
+        g_bmi.bmiHeader.biPlanes = 1; g_bmi.bmiHeader.biBitCount = 32;
+        g_bmi.bmiHeader.biCompression = BI_RGB;
+
+        WNDCLASSA wc = {0};
+        wc.lpfnWndProc = PangWndProc; wc.hInstance = GetModuleHandleA(NULL);
+        wc.lpszClassName = "UplPangArcade"; wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+        RegisterClassA(&wc);
+
+        HWND hwnd = CreateWindowExA(WS_EX_TOPMOST, wc.lpszClassName,
+            "UPL+ v3.4.0 - PANG! ARCADE | A/D or Arrows | SPACE Harpoon | R Restart | ESC Exit",
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE, 140, 80, 960, 620, NULL, NULL, wc.hInstance, NULL);
+        if (!hwnd) return 1;
+        ShowWindow(hwnd, SW_SHOWNORMAL); UpdateWindow(hwnd); SetForegroundWindow(hwnd);
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+
+        HDC hdc = GetDC(hwnd); SetBkMode(hdc, TRANSPARENT);
+        MSG msg;
+        while (g_running) {
+            while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+            update_game();
+            render_frame();
+            g_tick++;
+
+            RECT rc; GetClientRect(hwnd, &rc);
+            StretchDIBits(hdc, 0, 0, rc.right, rc.bottom, 0, 0, FB_W, FB_H, g_fb, &g_bmi, DIB_RGB_COLORS, SRCCOPY);
+
+            char hud[128];
+            snprintf(hud, sizeof(hud), "SCORE: %06d     LEVEL: %d/4     LIVES: %d", g_score, g_level, g_lives);
+            SetTextColor(hdc, RGB(248, 250, 252));
+            TextOutA(hdc, 24, 10, hud, (int)strlen(hud));
+
+            if (g_clear_cd > 0) {
+                SetTextColor(hdc, RGB(52, 211, 153));
+                const char *cm = "NIVEL SUPERADO!";
+                TextOutA(hdc, rc.right / 2 - 55, rc.bottom / 2 - 12, cm, (int)strlen(cm));
+            } else if (g_victory) {
+                SetTextColor(hdc, RGB(52, 211, 153));
+                const char *vm = "VICTORIA TOTAL! Pulsa R para volver a jugar";
+                TextOutA(hdc, rc.right / 2 - 140, rc.bottom / 2 - 12, vm, (int)strlen(vm));
+            } else if (g_game_over) {
+                SetTextColor(hdc, RGB(248, 113, 113));
+                const char *gm = "GAME OVER! Pulsa R para reintentar";
+                TextOutA(hdc, rc.right / 2 - 120, rc.bottom / 2 - 12, gm, (int)strlen(gm));
+            }
+            Sleep(14);
+        }
+        ReleaseDC(hwnd, hdc);
+#endif
+    }
+    return 0;
+}
+

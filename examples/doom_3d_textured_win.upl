@@ -1,0 +1,635 @@
+// ============================================================================
+// UPL+ v3.4.0 — CLASSIC DOOM 3D (IMPS · ZOMBIES · CACODEMONS · FIREBALLS)
+// ============================================================================
+// Zero external dependencies (0 SDL, 0 OpenGL, 0 PNGs, 0 Electron).
+// Features: 640x400 HD, 32x32 map, 3 distinct enemy types (14 total, action
+// right from spawn!), dodgeable 3D fireballs/plasma, 3 weapons (1/2/3),
+// medkits, ammo, classic Doom face HUD, damage flash, corpses & minimap!
+// Controls: W/S (Up/Down) | A/D Strafe | Q/E (Left/Right) Turn
+//           1/2/3 Weapons | SPACE Shoot | SHIFT Sprint | R Restart | ESC Exit
+// ============================================================================
+
+package doom_3d_classic;
+
+def map_cell(mx: i32, my: i32) -> i32 {
+    if (mx < 0 || mx >= 32 || my < 0 || my >= 32) { return 1; }
+    if (mx == 0 || mx == 31 || my == 0 || my == 31) { return 1; }
+    if (mx == 8 && my >= 1 && my <= 12 && my != 6 && my != 7) { return 2; }
+    if (mx == 8 && (my == 6 || my == 7)) { return 0; }
+    if (my == 12 && mx >= 1 && mx <= 12 && mx != 4) { return 2; }
+    if ((mx == 4 && my == 4) || (mx == 4 && my == 8)) { return 3; }
+    if ((mx == 14 || mx == 18 || mx == 22) && (my == 8 || my == 14 || my == 20)) { return 3; }
+    if (mx == 16 && my == 11) { return 4; }
+    if (mx == 20 && my == 17) { return 4; }
+    if (mx == 25 && my >= 3 && my <= 24 && my != 10 && my != 11 && my != 19 && my != 20) { return 5; }
+    if (my == 14 && mx >= 26 && mx <= 30 && mx != 28) { return 4; }
+    if (mx == 28 && my == 7) { return 3; }
+    if (mx == 28 && my == 22) { return 6; }
+    if (my == 22 && mx >= 3 && mx <= 20 && mx != 9 && mx != 10 && mx != 16) { return 5; }
+    if (mx == 11 && my >= 23 && my <= 29 && my != 26) { return 6; }
+    if (mx == 19 && my >= 23 && my <= 28 && my != 25) { return 2; }
+    if ((mx == 5 && my == 26) || (mx == 15 && my == 27)) { return 4; }
+    return 0;
+}
+
+funcion spawn_x() -> f64 { retornar 2.5; }
+func spawn_y() -> f64    { return 6.5; }
+
+embed {
+#if defined(_WIN32)
+#include <windows.h>
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+#include <stdio.h>
+
+#define FB_W 640
+#define FB_H 400
+#define VIEW_H 342
+#define TEX_SZ 64
+#define NUM_TEX 6
+#define MAX_ENEMIES 14
+#define MAX_PICKUPS 6
+#define MAX_PROJ 24
+#define MAX_SPRITES (MAX_ENEMIES + MAX_PICKUPS + MAX_PROJ)
+
+typedef struct {
+    double x, y, vx, vy;
+    int kind;      /* 0=Imp, 1=Zombie, 2=Cacodemon, 10=Medkit, 11=Ammo, 20=Fireball, 21=Plasma */
+    int hp;
+    int alive;     /* for enemies: 1=alive, 0=corpse */
+    int hit_flash;
+    int atk_cd;
+    int hover;
+} Sprite;
+
+static uint32_t g_fb[FB_W * FB_H];
+static double   g_zbuf[FB_W];
+static uint32_t g_tex[NUM_TEX][TEX_SZ * TEX_SZ];
+static Sprite   g_spr[MAX_SPRITES];
+
+static double g_px = 2.5, g_py = 6.5, g_dir_x = 1.0, g_dir_y = 0.0;
+static double g_plane_x = 0.0, g_plane_y = 0.66;
+static double g_bob_phase = 0.0;
+static int g_weapon = 3; /* 1=Fist, 2=Pistol, 3=Shotgun */
+static int g_flash = 0, g_hurt = 0, g_pickup_flash = 0, g_kill_flash = 0;
+static int g_ammo = 42, g_health = 100, g_armor = 100, g_kills = 0;
+static int g_fps = 60, g_running = 1, g_tick = 0;
+static BITMAPINFO g_bmi;
+
+int32_t map_cell(int32_t mx, int32_t my);
+
+static uint32_t pack_rgb(int r, int g, int b) {
+    if (r < 0) r = 0; if (r > 255) r = 255;
+    if (g < 0) g = 0; if (g > 255) g = 255;
+    if (b < 0) b = 0; if (b > 255) b = 255;
+    return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
+
+static void reset_game(void) {
+    g_px = 2.5; g_py = 6.5;
+    g_dir_x = 1.0; g_dir_y = 0.0;
+    g_plane_x = 0.0; g_plane_y = 0.66;
+    g_weapon = 3;
+    g_ammo = 42; g_health = 100; g_armor = 100; g_kills = 0;
+    g_flash = 0; g_hurt = 0; g_pickup_flash = 0; g_kill_flash = 0;
+    memset(g_spr, 0, sizeof(g_spr));
+
+    /* 14 Enemies: RIGHT in front of spawn, doorway, courtyard, reactor & maze! */
+    const double ex[14] = {  6.2,  6.5,  9.8, 12.2, 15.5, 19.5, 22.5, 16.5, 26.8, 28.5, 27.2, 14.5,  8.0,  5.5 };
+    const double ey[14] = {  5.8,  7.4,  6.6,  5.2,  6.5, 11.2, 15.5, 18.5, 10.5, 19.5, 26.5, 26.5, 26.0, 24.5 };
+    const int    ek[14] = {    1,    0,    0,    1,    2,    0,    2,    1,    0,    2,    1,    0,    1,    2 };
+    for (int i = 0; i < MAX_ENEMIES; ++i) {
+        g_spr[i].x = ex[i]; g_spr[i].y = ey[i];
+        g_spr[i].kind = ek[i];
+        g_spr[i].hp = (ek[i] == 2) ? 6 : (ek[i] == 0 ? 3 : 2);
+        g_spr[i].alive = 1;
+        g_spr[i].atk_cd = 25 + (i * 11) % 35;
+        g_spr[i].hover = (ek[i] == 2);
+    }
+    /* 3 medkits + 3 ammo crates */
+    const double px[6] = { 5.2, 18.5, 27.5,  6.0, 12.8, 23.5 };
+    const double py[6] = { 9.8, 18.5, 17.5,  3.2,  7.5,  6.5 };
+    for (int i = 0; i < MAX_PICKUPS; ++i) {
+        int s = MAX_ENEMIES + i;
+        g_spr[s].x = px[i]; g_spr[s].y = py[i];
+        g_spr[s].kind = (i < 3) ? 10 : 11;
+        g_spr[s].alive = 1;
+    }
+}
+
+static void spawn_projectile(double x, double y, double dx, double dy, int kind) {
+    for (int i = MAX_ENEMIES + MAX_PICKUPS; i < MAX_SPRITES; ++i) {
+        if (!g_spr[i].alive) {
+            double d = sqrt(dx * dx + dy * dy);
+            if (d < 0.01) return;
+            double spd = (kind == 21) ? 0.14 : 0.11;
+            g_spr[i].x = x; g_spr[i].y = y;
+            g_spr[i].vx = (dx / d) * spd;
+            g_spr[i].vy = (dy / d) * spd;
+            g_spr[i].kind = kind;
+            g_spr[i].alive = 1;
+            g_spr[i].atk_cd = 140;
+            return;
+        }
+    }
+}
+
+static void generate_textures(void) {
+    for (int y = 0; y < TEX_SZ; ++y)
+        for (int x = 0; x < TEX_SZ; ++x) {
+            int idx = y * TEX_SZ + x;
+            int n = ((x * 37 ^ y * 17) & 15) - 7;
+            int row = y / 16, bx = (x + (row & 1) * 16) % 32;
+            g_tex[0][idx] = ((y % 16 == 0) || (bx == 0)) ? pack_rgb(66 + n, 60 + n, 58 + n) : pack_rgb(168 + n * 2, 46 + n, 34 + n);
+            int border = (x < 3 || x >= 61 || y < 3 || y >= 61 || x == 32 || y == 32);
+            int rivet = ((x == 6 || x == 57 || x == 28 || x == 36) && (y == 6 || y == 57 || y == 28 || y == 36));
+            g_tex[1][idx] = rivet ? pack_rgb(210, 220, 232) : (border ? pack_rgb(38, 46, 58) : pack_rgb(92 + ((y >> 3) & 1) * 12 + n, 108 + n, 126 + n));
+            int grid = (x % 8 == 0) || (y % 8 == 0);
+            int core = (x > 20 && x < 44 && y > 8 && y < 56 && (y % 12 < 5));
+            g_tex[2][idx] = core ? pack_rgb(64, 228, 255) : (grid ? pack_rgb(18, 92, 134) : pack_rgb(18 + n, 40 + n, 72 + n));
+            int stripe = ((x + y) / 8) & 1;
+            g_tex[3][idx] = (y < 6 || y > 57) ? pack_rgb(56, 58, 64) : (stripe ? pack_rgb(238 + n, 192 + n, 24) : pack_rgb(26 + n, 26 + n, 30 + n));
+            int srow = y / 16, sx = (x + (srow & 1) * 20) % 40;
+            g_tex[4][idx] = ((y % 16 == 0) || (sx == 0)) ? pack_rgb(36, 40, 38) : ((y > 46 && ((x * 13 + y * 7) % 11 < 4)) ? pack_rgb(48 + n, 92 + n, 44 + n) : pack_rgb(98 + n * 2, 96 + n * 2, 92 + n * 2));
+            int dframe = (x < 6 || x >= 58 || y < 6 || y >= 58 || x == 31 || x == 32);
+            int vent = (y > 14 && y < 30 && x > 14 && x < 50 && (y % 4 < 2));
+            g_tex[5][idx] = dframe ? pack_rgb(48, 52, 60) : (vent ? pack_rgb(24, 28, 32) : pack_rgb(138 + n, 132 + n, 118 + n));
+        }
+}
+
+static uint32_t shade(uint32_t c, double dist, int side) {
+    double fog = 1.0 / (1.0 + dist * dist * 0.025);
+    if (side) fog *= 0.68;
+    if (g_flash > 0) fog *= 1.35;
+    int r = (int)(((c >> 16) & 0xFF) * fog) + (g_hurt > 0 ? 88 : 0);
+    int g = (int)(((c >> 8) & 0xFF) * fog) + (g_pickup_flash > 0 ? 38 : 0);
+    int b = (int)((c & 0xFF) * fog);
+    return pack_rgb(r, g, b);
+}
+
+static void draw_rect(int x0, int y0, int w, int h, uint32_t col) {
+    for (int y = y0; y < y0 + h; ++y) {
+        if (y < 0 || y >= FB_H) continue;
+        for (int x = x0; x < x0 + w; ++x)
+            if (x >= 0 && x < FB_W) g_fb[y * FB_W + x] = col;
+    }
+}
+
+static void apply_player_damage(int dmg) {
+    if (g_health <= 0) return;
+    g_hurt = 8;
+    if (g_armor > 0) {
+        int absorbed = dmg / 2;
+        if (absorbed > g_armor) absorbed = g_armor;
+        g_armor -= absorbed;
+        g_health -= (dmg - absorbed);
+    } else {
+        g_health -= dmg;
+    }
+    if (g_health < 0) g_health = 0;
+}
+
+static void fire_weapon(void) {
+    if (g_flash > 0 || g_health <= 0) return;
+    if (g_weapon != 1 && g_ammo <= 0) return;
+    if (g_weapon != 1) g_ammo--;
+    g_flash = (g_weapon == 3) ? 5 : 3;
+
+    double max_range = (g_weapon == 1) ? 1.8 : 18.0;
+    double cone      = (g_weapon == 3) ? 0.945 : 0.975;
+    int base_dmg     = (g_weapon == 3) ? 3 : ((g_weapon == 2) ? 1 : 2);
+
+    int best = -1;
+    double best_d = 1e9;
+    for (int i = 0; i < MAX_ENEMIES; ++i) {
+        if (!g_spr[i].alive) continue;
+        double dx = g_spr[i].x - g_px, dy = g_spr[i].y - g_py;
+        double d = sqrt(dx * dx + dy * dy);
+        if (d < 0.05 || d > max_range) continue;
+        double dot = (dx * g_dir_x + dy * g_dir_y) / d;
+        if (dot > cone && d < best_d && d < g_zbuf[FB_W / 2] + 0.5) {
+            best_d = d; best = i;
+        }
+    }
+    if (best >= 0) {
+        int dmg = base_dmg;
+        if (g_weapon == 3 && best_d > 7.0) dmg = 2;
+        g_spr[best].hp -= dmg;
+        g_spr[best].hit_flash = 7;
+        if (g_spr[best].hp <= 0) {
+            g_spr[best].alive = 0;
+            g_kills++;
+            g_kill_flash = 8;
+        }
+    }
+}
+
+static void update_entities(void) {
+    for (int i = 0; i < MAX_ENEMIES; ++i) {
+        Sprite *s = &g_spr[i];
+        if (!s->alive) continue;
+        if (s->hit_flash > 0) s->hit_flash--;
+        if (s->atk_cd > 0) s->atk_cd--;
+
+        double dx = g_px - s->x, dy = g_py - s->y;
+        double d = sqrt(dx * dx + dy * dy);
+        if (d < 13.5 && g_health > 0) {
+            double spd = (s->kind == 2) ? 0.022 : ((s->kind == 0) ? 0.028 : 0.019);
+            if (d > 1.35) {
+                double nx = s->x + (dx / d) * spd, ny = s->y + (dy / d) * spd;
+                if (map_cell((int)nx, (int)s->y) == 0) s->x = nx;
+                if (map_cell((int)s->x, (int)ny) == 0) s->y = ny;
+            }
+            if (s->atk_cd == 0) {
+                if (s->kind == 0 && d < 12.0) {
+                    spawn_projectile(s->x, s->y, dx, dy, 20); /* Imp fireball */
+                    s->atk_cd = 75;
+                } else if (s->kind == 2 && d < 13.0) {
+                    spawn_projectile(s->x, s->y, dx, dy, 21); /* Cacodemon plasma */
+                    s->atk_cd = 90;
+                } else if (s->kind == 1 && d < 9.5) {
+                    apply_player_damage(6); /* Zombie shot */
+                    s->atk_cd = 65;
+                }
+            }
+        }
+    }
+    for (int i = MAX_ENEMIES; i < MAX_ENEMIES + MAX_PICKUPS; ++i) {
+        Sprite *s = &g_spr[i];
+        if (!s->alive) continue;
+        double dx = g_px - s->x, dy = g_py - s->y;
+        if (dx * dx + dy * dy < 0.65) {
+            if (s->kind == 10 && g_health < 100) {
+                g_health += 25; if (g_health > 100) g_health = 100;
+                s->alive = 0; g_pickup_flash = 6;
+            } else if (s->kind == 11) {
+                g_ammo += 14; s->alive = 0; g_pickup_flash = 6;
+            }
+        }
+    }
+    for (int i = MAX_ENEMIES + MAX_PICKUPS; i < MAX_SPRITES; ++i) {
+        Sprite *s = &g_spr[i];
+        if (!s->alive) continue;
+        s->x += s->vx; s->y += s->vy;
+        if (--s->atk_cd <= 0 || map_cell((int)s->x, (int)s->y) > 0) {
+            s->alive = 0; continue;
+        }
+        double dx = g_px - s->x, dy = g_py - s->y;
+        if (dx * dx + dy * dy < 0.28) {
+            apply_player_damage(s->kind == 21 ? 14 : 9);
+            s->alive = 0;
+        }
+    }
+}
+
+static void render_sprites(int half) {
+    int order[MAX_SPRITES];
+    double dists[MAX_SPRITES];
+    int count = 0;
+    for (int i = 0; i < MAX_SPRITES; ++i) {
+        if (!g_spr[i].alive && i >= MAX_ENEMIES) continue;
+        order[count] = i;
+        double dx = g_spr[i].x - g_px, dy = g_spr[i].y - g_py;
+        dists[count] = dx * dx + dy * dy;
+        count++;
+    }
+    for (int i = 0; i < count; ++i)
+        for (int j = i + 1; j < count; ++j)
+            if (dists[j] > dists[i]) {
+                double td = dists[i]; dists[i] = dists[j]; dists[j] = td;
+                int to = order[i]; order[i] = order[j]; order[j] = to;
+            }
+
+    double inv_det = 1.0 / (g_plane_x * g_dir_y - g_dir_x * g_plane_y);
+    for (int n = 0; n < count; ++n) {
+        Sprite *s = &g_spr[order[n]];
+        double sx = s->x - g_px, sy = s->y - g_py;
+        double tx = inv_det * (g_dir_y * sx - g_dir_x * sy);
+        double ty = inv_det * (-g_plane_y * sx + g_plane_x * sy);
+        if (ty <= 0.18) continue;
+
+        int screen_x = (int)((FB_W / 2) * (1.0 + tx / ty));
+        int is_corpse = (!s->alive && order[n] < MAX_ENEMIES);
+        double scale = is_corpse ? 0.20 : ((s->kind == 20 || s->kind == 21) ? 0.22 :
+                       ((s->kind == 10 || s->kind == 11) ? 0.32 :
+                       ((s->kind == 2) ? 0.68 : 0.78)));
+        int h = (int)(fabs((double)VIEW_H / ty) * scale);
+        int w = is_corpse ? h * 2 : h;
+        int hover_off = (s->kind == 2 && s->alive) ? (int)(sin(g_tick * 0.12 + order[n]) * h * 0.12) - h / 5 : 0;
+        int y0 = is_corpse ? (half + h) :
+                 ((s->kind == 10 || s->kind == 11) ? (half + h / 2) :
+                 ((s->kind == 20 || s->kind == 21) ? (half - h / 2) :
+                 (half - h / 2 + h / 8 + hover_off)));
+        int x0 = screen_x - w / 2;
+
+        for (int x = x0; x < x0 + w; ++x) {
+            if (x < 0 || x >= FB_W || ty >= g_zbuf[x]) continue;
+            double u = (double)(x - x0) / (double)(w > 0 ? w : 1);
+            for (int y = y0; y < y0 + h; ++y) {
+                if (y < 0 || y >= VIEW_H) continue;
+                double v = (double)(y - y0) / (double)(h > 0 ? h : 1);
+                if (is_corpse) {
+                    double dx = u - 0.5, dy = v - 0.5;
+                    if (dx * dx + dy * dy > 0.20) continue;
+                    g_fb[y * FB_W + x] = shade(0x7F1D1D, ty, 0);
+                } else if (s->kind == 20 || s->kind == 21) {
+                    double d2 = (u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5);
+                    if (d2 > 0.22) continue;
+                    uint32_t c = (d2 < 0.06) ? 0xFFFFFF : (s->kind == 21 ? 0x38BDF8 : 0xF97316);
+                    g_fb[y * FB_W + x] = c;
+                } else if (s->kind == 10) {
+                    if (u < 0.12 || u > 0.88 || v < 0.15 || v > 0.85) continue;
+                    int cross = ((u > 0.40 && u < 0.60 && v > 0.28 && v < 0.72) || (v > 0.40 && v < 0.60 && u > 0.26 && u < 0.74));
+                    g_fb[y * FB_W + x] = shade(cross ? 0xEF4444 : 0xF1F5F9, ty, 0);
+                } else if (s->kind == 11) {
+                    if (u < 0.10 || u > 0.90 || v < 0.22 || v > 0.88) continue;
+                    g_fb[y * FB_W + x] = shade((v > 0.46 && v < 0.60) ? 0xFACC15 : pack_rgb(66, 86, 56), ty, 0);
+                } else if (s->kind == 2) {
+                    /* Cacodemon: red floating sphere + big green eye + horns */
+                    double d2 = (u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5);
+                    int horn = (v < 0.22 && ((u > 0.22 && u < 0.34) || (u > 0.66 && u < 0.78)));
+                    if (d2 > 0.21 && !horn) continue;
+                    int eye = ((u - 0.5) * (u - 0.5) + (v - 0.40) * (v - 0.40) < 0.022);
+                    int pupil = ((u - 0.5) * (u - 0.5) + (v - 0.40) * (v - 0.40) < 0.005);
+                    int mouth = (v > 0.62 && v < 0.76 && u > 0.30 && u < 0.70);
+                    uint32_t c = s->hit_flash ? 0xFFFFFF : (horn ? 0xE5E7EB : (pupil ? 0x090D16 : (eye ? 0x22C55E : (mouth ? 0x1E1B4B : 0xDC2626))));
+                    g_fb[y * FB_W + x] = shade(c, ty, 0);
+                } else if (s->kind == 1) {
+                    /* Zombieman: olive soldier with red eyes & rifle */
+                    int body = (u > 0.28 && u < 0.72 && v > 0.26 && v < 0.88);
+                    int head = ((u - 0.5) * (u - 0.5) + (v - 0.18) * (v - 0.18) < 0.026);
+                    int legs = (v >= 0.84 && ((u > 0.30 && u < 0.45) || (u > 0.55 && u < 0.70)));
+                    if (!body && !head && !legs) continue;
+                    int eye = (v > 0.16 && v < 0.21 && ((u > 0.40 && u < 0.46) || (u > 0.54 && u < 0.60)));
+                    uint32_t c = s->hit_flash ? 0xFFFFFF : (eye ? 0xEF4444 : (head ? pack_rgb(186, 154, 128) : pack_rgb(92, 108, 72)));
+                    g_fb[y * FB_W + x] = shade(c, ty, 0);
+                } else {
+                    /* Imp: horned brown/red demon */
+                    int body = (u > 0.26 && u < 0.74 && v > 0.28 && v < 0.90);
+                    int head = ((u - 0.5) * (u - 0.5) + (v - 0.20) * (v - 0.20) < 0.032);
+                    int horn = (v < 0.14 && ((u > 0.28 && u < 0.38) || (u > 0.62 && u < 0.72)));
+                    int legs = (v >= 0.86 && ((u > 0.28 && u < 0.44) || (u > 0.56 && u < 0.72)));
+                    if (!body && !head && !horn && !legs) continue;
+                    int eye = (v > 0.17 && v < 0.23 && ((u > 0.39 && u < 0.46) || (u > 0.54 && u < 0.61)));
+                    uint32_t c = s->hit_flash ? 0xFFFFFF : (eye ? 0xFACC15 : (horn ? 0xE5E7EB : (head ? pack_rgb(168, 42, 32) : pack_rgb(122, 62, 38))));
+                    g_fb[y * FB_W + x] = shade(c, ty, 0);
+                }
+            }
+        }
+    }
+}
+
+static void render_doom_face(int cx, int cy) {
+    draw_rect(cx - 20, cy - 20, 40, 40, pack_rgb(28, 32, 40));
+    uint32_t skin = (g_hurt > 0) ? pack_rgb(238, 120, 110) : pack_rgb(224, 178, 138);
+    draw_rect(cx - 13, cy - 14, 26, 28, skin);
+    draw_rect(cx - 13, cy - 16, 26, 7, pack_rgb(76, 48, 28));
+    uint32_t eye = (g_flash > 0 || g_kill_flash > 0) ? 0xFACC15 : 0x0F172A;
+    draw_rect(cx - 8, cy - 5, 5, 4, 0xFFFFFF); draw_rect(cx + 3, cy - 5, 5, 4, 0xFFFFFF);
+    draw_rect(cx - 7, cy - 4, 3, 3, eye);      draw_rect(cx + 4, cy - 4, 3, 3, eye);
+    if (g_health <= 0)       draw_rect(cx - 6, cy + 5, 12, 4, 0x991B1B);
+    else if (g_kill_flash > 0) draw_rect(cx - 8, cy + 4, 16, 5, 0xFFFFFF);
+    else if (g_flash > 0)    draw_rect(cx - 7, cy + 4, 14, 4, 0xFFFFFF);
+    else if (g_health < 45)  draw_rect(cx - 6, cy + 6, 12, 3, 0x7F1D1D);
+    else                     draw_rect(cx - 6, cy + 6, 12, 2, 0x451A03);
+}
+
+static void render_frame(int bob_y) {
+    int half = VIEW_H / 2 + bob_y;
+    double pos_z = 0.5 * (double)VIEW_H;
+    double rdx0 = g_dir_x - g_plane_x, rdy0 = g_dir_y - g_plane_y;
+    double rdx1 = g_dir_x + g_plane_x, rdy1 = g_dir_y + g_plane_y;
+
+    for (int y = 0; y < VIEW_H; ++y) {
+        int is_floor = (y >= half), p = is_floor ? (y - half) : (half - y);
+        double row_dist = (p == 0) ? 100.0 : (pos_z / (double)p);
+        double step_x = row_dist * (rdx1 - rdx0) / (double)FB_W;
+        double step_y = row_dist * (rdy1 - rdy0) / (double)FB_W;
+        double fx = g_px + row_dist * rdx0, fy = g_py + row_dist * rdy0;
+        double fog = 1.0 / (1.0 + row_dist * row_dist * 0.04);
+        if (g_flash > 0) fog *= 1.25;
+        uint32_t *row = g_fb + y * FB_W;
+        for (int x = 0; x < FB_W; ++x) {
+            int tile = ((int)fx + (int)fy) & 1;
+            int seam = (((int)(fx * 16.0) & 15) == 0 || ((int)(fy * 16.0) & 15) == 0);
+            int br = is_floor ? (seam ? 24 : (tile ? 58 : 44)) : (seam ? 14 : (tile ? 26 : 20));
+            int bg = is_floor ? (seam ? 22 : (tile ? 50 : 39)) : (seam ? 18 : (tile ? 32 : 25));
+            int bb = is_floor ? (seam ? 20 : (tile ? 44 : 35)) : (seam ? 26 : (tile ? 46 : 36));
+            row[x] = pack_rgb((int)(br * fog) + (g_hurt > 0 ? 70 : 0), (int)(bg * fog) + (g_pickup_flash > 0 ? 35 : 0), (int)(bb * fog));
+            fx += step_x; fy += step_y;
+        }
+    }
+
+    for (int x = 0; x < FB_W; ++x) {
+        double cam_x = 2.0 * x / (double)FB_W - 1.0;
+        double ray_dx = g_dir_x + g_plane_x * cam_x, ray_dy = g_dir_y + g_plane_y * cam_x;
+        int map_x = (int)g_px, map_y = (int)g_py;
+        double delta_x = (ray_dx == 0.0) ? 1e30 : fabs(1.0 / ray_dx);
+        double delta_y = (ray_dy == 0.0) ? 1e30 : fabs(1.0 / ray_dy);
+        double side_x = (ray_dx < 0) ? (g_px - map_x) * delta_x : (map_x + 1.0 - g_px) * delta_x;
+        double side_y = (ray_dy < 0) ? (g_py - map_y) * delta_y : (map_y + 1.0 - g_py) * delta_y;
+        int step_x = (ray_dx < 0) ? -1 : 1, step_y = (ray_dy < 0) ? -1 : 1;
+        int hit = 0, side = 0, cell = 1;
+        for (int g = 0; g < 96 && !hit; ++g) {
+            if (side_x < side_y) { side_x += delta_x; map_x += step_x; side = 0; }
+            else                 { side_y += delta_y; map_y += step_y; side = 1; }
+            cell = map_cell(map_x, map_y); if (cell > 0) hit = 1;
+        }
+        double dist = side ? (side_y - delta_y) : (side_x - delta_x);
+        if (dist < 0.08) dist = 0.08;
+        g_zbuf[x] = dist;
+        int line_h = (int)((double)VIEW_H / dist);
+        int ds = -line_h / 2 + half, de = line_h / 2 + half;
+        if (ds < 0) ds = 0; if (de >= VIEW_H) de = VIEW_H - 1;
+        int tid = (cell - 1) % NUM_TEX;
+        double wx = side ? (g_px + dist * ray_dx) : (g_py + dist * ray_dy); wx -= floor(wx);
+        int tx = ((int)(wx * TEX_SZ));
+        if ((side == 0 && ray_dx > 0) || (side == 1 && ray_dy < 0)) tx = TEX_SZ - tx - 1;
+        tx &= (TEX_SZ - 1);
+        double stp = (double)TEX_SZ / (double)(line_h > 0 ? line_h : 1);
+        double tp = (ds - half + line_h / 2) * stp;
+        for (int y = ds; y <= de; ++y) {
+            g_fb[y * FB_W + x] = shade(g_tex[tid][(((int)tp) & (TEX_SZ - 1)) * TEX_SZ + tx], dist, side);
+            tp += stp;
+        }
+    }
+
+    render_sprites(half);
+
+    int cx = FB_W / 2, cy = VIEW_H / 2;
+    draw_rect(cx - 6, cy, 5, 1, 0x7DD3FC); draw_rect(cx + 2, cy, 5, 1, 0x7DD3FC);
+    draw_rect(cx, cy - 6, 1, 5, 0x7DD3FC); draw_rect(cx, cy + 2, 1, 5, 0x7DD3FC);
+
+    int recoil = g_flash > 0 ? 12 : 0;
+    int gx = FB_W / 2 - 36, gy = VIEW_H - 86 + recoil + bob_y;
+    if (g_weapon == 3) {
+        draw_rect(gx + 10, gy, 24, 58, pack_rgb(108, 114, 126));
+        draw_rect(gx + 38, gy, 24, 58, pack_rgb(108, 114, 126));
+        draw_rect(gx + 14, gy, 16, 58, pack_rgb(72, 78, 90));
+        draw_rect(gx + 42, gy, 16, 58, pack_rgb(72, 78, 90));
+        draw_rect(gx + 6, gy + 54, 60, 38, pack_rgb(104, 62, 34));
+    } else if (g_weapon == 2) {
+        draw_rect(gx + 26, gy + 12, 20, 48, pack_rgb(122, 128, 138));
+        draw_rect(gx + 30, gy + 16, 12, 30, pack_rgb(56, 62, 72));
+        draw_rect(gx + 22, gy + 54, 28, 36, pack_rgb(38, 42, 48));
+    } else {
+        draw_rect(gx + 12, gy + 44, 48, 44, pack_rgb(220, 174, 132));
+        draw_rect(gx + 18, gy + 36, 36, 14, pack_rgb(235, 190, 148));
+    }
+    if (g_flash > 0 && g_weapon != 1) {
+        for (int dy = -26; dy <= 26; ++dy)
+            for (int dx = -34; dx <= 34; ++dx)
+                if (dx * dx + dy * dy <= (g_weapon == 3 ? 760 : 280)) {
+                    int fy = gy - 8 + dy, fx = FB_W / 2 + dx;
+                    if (fy >= 0 && fy < VIEW_H && fx >= 0 && fx < FB_W)
+                        g_fb[fy * FB_W + fx] = (dx * dx + dy * dy <= 180) ? 0xFFFFFF : 0xF59E0B;
+                }
+    }
+
+    for (int my = 0; my < 32; ++my)
+        for (int mx = 0; mx < 32; ++mx) {
+            int c = map_cell(mx, my);
+            uint32_t mc = (c == 0) ? 0x0C1322 : (c == 1 ? 0xB83228 : (c == 2 ? 0x6A7A8C : (c == 3 ? 0x22C8EE : (c == 4 ? 0xE6BA18 : (c == 5 ? 0x5E7A56 : 0xA89C88)))));
+            draw_rect(6 + mx * 3, 6 + my * 3, 3, 3, mc);
+        }
+    for (int i = 0; i < MAX_ENEMIES + MAX_PICKUPS; ++i) {
+        if (!g_spr[i].alive) continue;
+        uint32_t sc = (i < MAX_ENEMIES) ? (g_spr[i].kind == 2 ? 0xF43F5E : 0xEF4444) : ((g_spr[i].kind == 10) ? 0xFFFFFF : 0xFACC15);
+        draw_rect(6 + (int)(g_spr[i].x * 3.0) - 1, 6 + (int)(g_spr[i].y * 3.0) - 1, 3, 3, sc);
+    }
+    draw_rect(6 + (int)(g_px * 3.0) - 2, 6 + (int)(g_py * 3.0) - 2, 4, 4, 0x34D399);
+
+    draw_rect(0, VIEW_H, FB_W, FB_H - VIEW_H, pack_rgb(56, 58, 64));
+    draw_rect(0, VIEW_H, FB_W, 3, pack_rgb(112, 118, 128));
+    draw_rect(10, VIEW_H + 9, 134, 40, pack_rgb(18, 22, 30));
+    draw_rect(152, VIEW_H + 9, 134, 40, pack_rgb(18, 22, 30));
+    render_doom_face(FB_W / 2, VIEW_H + 29);
+    draw_rect(354, VIEW_H + 9, 134, 40, pack_rgb(18, 22, 30));
+    draw_rect(496, VIEW_H + 9, 134, 40, pack_rgb(18, 22, 30));
+}
+
+static LRESULT CALLBACK DoomWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_DESTROY) { g_running = 0; PostQuitMessage(0); return 0; }
+    if (msg == WM_KEYDOWN) {
+        if (wp == VK_ESCAPE) { g_running = 0; PostQuitMessage(0); return 0; }
+        if (wp == VK_SPACE) fire_weapon();
+        if (wp == 'R') reset_game();
+        if (wp == '1') g_weapon = 1;
+        if (wp == '2') g_weapon = 2;
+        if (wp == '3') g_weapon = 3;
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+#endif
+}
+
+def main() -> i32 {
+    local sx: f64 = spawn_x();
+    local sy: f64 = spawn_y();
+
+    embed {
+#if defined(_WIN32)
+        reset_game();
+        g_px = sx; g_py = sy;
+        generate_textures();
+        memset(&g_bmi, 0, sizeof(g_bmi));
+        g_bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        g_bmi.bmiHeader.biWidth = FB_W; g_bmi.bmiHeader.biHeight = -FB_H;
+        g_bmi.bmiHeader.biPlanes = 1; g_bmi.bmiHeader.biBitCount = 32;
+        g_bmi.bmiHeader.biCompression = BI_RGB;
+
+        WNDCLASSA wc = {0};
+        wc.lpfnWndProc = DoomWndProc; wc.hInstance = GetModuleHandleA(NULL);
+        wc.lpszClassName = "UplDoom3DClassicFull"; wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+        RegisterClassA(&wc);
+
+        HWND hwnd = CreateWindowExA(WS_EX_TOPMOST, wc.lpszClassName,
+            "UPL+ v3.4.0 - CLASSIC DOOM 3D | 1/2/3 Weapons + WASD + QE/Arrows + SPACE + SHIFT + R + ESC",
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE, 90, 45, 1120, 720, NULL, NULL, wc.hInstance, NULL);
+        if (!hwnd) return 1;
+        ShowWindow(hwnd, SW_SHOWNORMAL); UpdateWindow(hwnd); SetForegroundWindow(hwnd);
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+
+        HDC hdc = GetDC(hwnd); SetBkMode(hdc, TRANSPARENT);
+        DWORD last_tick = GetTickCount(); int frames = 0; MSG msg;
+        while (g_running) {
+            while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+            int moving = 0;
+            if (g_health > 0) {
+                double sprint = (GetAsyncKeyState(VK_SHIFT) & 0x8000) ? 1.75 : 1.0;
+                double move = 0.085 * sprint, rot = 0.055;
+                if (GetAsyncKeyState('W') & 0x8000 || GetAsyncKeyState(VK_UP) & 0x8000) {
+                    double nx = g_px + g_dir_x * move, ny = g_py + g_dir_y * move;
+                    if (map_cell((int)nx, (int)g_py) == 0) g_px = nx;
+                    if (map_cell((int)g_px, (int)ny) == 0) g_py = ny;
+                    moving = 1;
+                }
+                if (GetAsyncKeyState('S') & 0x8000 || GetAsyncKeyState(VK_DOWN) & 0x8000) {
+                    double nx = g_px - g_dir_x * move, ny = g_py - g_dir_y * move;
+                    if (map_cell((int)nx, (int)g_py) == 0) g_px = nx;
+                    if (map_cell((int)g_px, (int)ny) == 0) g_py = ny;
+                    moving = 1;
+                }
+                if (GetAsyncKeyState('A') & 0x8000) {
+                    double sx_p = g_dir_y * move, sy_p = -g_dir_x * move;
+                    if (map_cell((int)(g_px + sx_p), (int)g_py) == 0) g_px += sx_p;
+                    if (map_cell((int)g_px, (int)(g_py + sy_p)) == 0) g_py += sy_p;
+                    moving = 1;
+                }
+                if (GetAsyncKeyState('D') & 0x8000) {
+                    double sx_p = -g_dir_y * move, sy_p = g_dir_x * move;
+                    if (map_cell((int)(g_px + sx_p), (int)g_py) == 0) g_px += sx_p;
+                    if (map_cell((int)g_px, (int)(g_py + sy_p)) == 0) g_py += sy_p;
+                    moving = 1;
+                }
+                if (GetAsyncKeyState('Q') & 0x8000 || GetAsyncKeyState(VK_LEFT) & 0x8000) {
+                    double od = g_dir_x; g_dir_x = g_dir_x * cos(-rot) - g_dir_y * sin(-rot); g_dir_y = od * sin(-rot) + g_dir_y * cos(-rot);
+                    double op = g_plane_x; g_plane_x = g_plane_x * cos(-rot) - g_plane_y * sin(-rot); g_plane_y = op * sin(-rot) + g_plane_y * cos(-rot);
+                }
+                if (GetAsyncKeyState('E') & 0x8000 || GetAsyncKeyState(VK_RIGHT) & 0x8000) {
+                    double od = g_dir_x; g_dir_x = g_dir_x * cos(rot) - g_dir_y * sin(rot); g_dir_y = od * sin(rot) + g_dir_y * cos(rot);
+                    double op = g_plane_x; g_plane_x = g_plane_x * cos(rot) - g_plane_y * sin(rot); g_plane_y = op * sin(rot) + g_plane_y * cos(rot);
+                }
+                if (moving) g_bob_phase += 0.24 * sprint;
+            }
+            if (g_flash > 0) g_flash--;
+            if (g_hurt > 0) g_hurt--;
+            if (g_pickup_flash > 0) g_pickup_flash--;
+            if (g_kill_flash > 0) g_kill_flash--;
+            update_entities(); g_tick++;
+
+            render_frame(moving ? (int)(sin(g_bob_phase) * 4.0) : 0);
+            RECT rc; GetClientRect(hwnd, &rc);
+            StretchDIBits(hdc, 0, 0, rc.right, rc.bottom, 0, 0, FB_W, FB_H, g_fb, &g_bmi, DIB_RGB_COLORS, SRCCOPY);
+
+            int hud_y = (int)((double)(VIEW_H + 19) * (double)rc.bottom / (double)FB_H);
+            char b1[32], b2[32], b3[32], b4[32];
+            snprintf(b1, sizeof(b1), "AMMO: %02d [W%d]", g_ammo, g_weapon);
+            snprintf(b2, sizeof(b2), "HP:%d%% AR:%d%%", g_health, g_armor);
+            snprintf(b3, sizeof(b3), "KILLS: %d/%d", g_kills, MAX_ENEMIES);
+            snprintf(b4, sizeof(b4), "FPS: %d", g_fps);
+            SetTextColor(hdc, RGB(251, 191, 36));  TextOutA(hdc, (int)(rc.right * 0.032), hud_y, b1, (int)strlen(b1));
+            SetTextColor(hdc, RGB(52, 211, 153));  TextOutA(hdc, (int)(rc.right * 0.258), hud_y, b2, (int)strlen(b2));
+            SetTextColor(hdc, RGB(248, 113, 113)); TextOutA(hdc, (int)(rc.right * 0.580), hud_y, b3, (int)strlen(b3));
+            SetTextColor(hdc, RGB(226, 232, 240)); TextOutA(hdc, (int)(rc.right * 0.815), hud_y, b4, (int)strlen(b4));
+
+            if (g_kills >= MAX_ENEMIES) {
+                SetTextColor(hdc, RGB(52, 211, 153));
+                const char *wm = "VICTORIA! Pulsa R para reiniciar";
+                TextOutA(hdc, rc.right / 2 - 110, rc.bottom / 2 - 10, wm, (int)strlen(wm));
+            } else if (g_health <= 0) {
+                SetTextColor(hdc, RGB(248, 113, 113));
+                const char *dm = "HAS CAIDO! Pulsa R para reiniciar";
+                TextOutA(hdc, rc.right / 2 - 110, rc.bottom / 2 - 10, dm, (int)strlen(dm));
+            }
+            frames++;
+            DWORD now = GetTickCount();
+            if (now - last_tick >= 1000) { g_fps = frames; frames = 0; last_tick = now; }
+            Sleep(12);
+        }
+        ReleaseDC(hwnd, hdc);
+#endif
+    }
+    return 0;
+}

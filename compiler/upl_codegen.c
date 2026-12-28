@@ -249,17 +249,28 @@ static void emit_asm_block(UplCodeGen *gen, const char *raw_code) {
 
 static void emit_statement(UplCodeGen *gen, const UplAstNode *node);
 
-static void emit_block(UplCodeGen *gen, const UplAstNode *node) {
+static void emit_block_ex(UplCodeGen *gen, const UplAstNode *node, bool silence_main_args) {
     if (!node || node->kind != AST_STMT_BLOCK) return;
     int prev_defers = gen->defer_count;
+    bool terminated = false;
     fprintf(gen->out, "{\n");
     gen->indent_level++;
+    if (silence_main_args) {
+        emit_indent(gen);
+        fprintf(gen->out, "(void)argc; (void)argv;\n");
+    }
     for (UplAstList *l = node->as.block.stmts; l != NULL; l = l->next) {
         emit_statement(gen, l->node);
+        if (l->node && l->node->kind == AST_STMT_RETURN) {
+            terminated = true;
+            break;
+        }
     }
-    // Ejecutar sentencias diferidas (defer/diferir) en orden LIFO
-    for (int d = gen->defer_count - 1; d >= prev_defers; --d) {
-        emit_statement(gen, gen->defer_stack[d]);
+    // Ejecutar sentencias diferidas (defer/diferir) en orden LIFO solo si no hubo return
+    if (!terminated) {
+        for (int d = gen->defer_count - 1; d >= prev_defers; --d) {
+            emit_statement(gen, gen->defer_stack[d]);
+        }
     }
     gen->defer_count = prev_defers;
     gen->indent_level--;
@@ -267,11 +278,15 @@ static void emit_block(UplCodeGen *gen, const UplAstNode *node) {
     fprintf(gen->out, "}\n");
 }
 
+static void emit_block(UplCodeGen *gen, const UplAstNode *node) {
+    emit_block_ex(gen, node, false);
+}
+
 static void emit_line_directive(UplCodeGen *gen, size_t line) {
     if (!gen->emit_line_directives || gen->anti_debug || !gen->source_file || !gen->source_file[0] || line == 0) return;
     if (line == gen->last_emitted_line) return;
     gen->last_emitted_line = line;
-    fprintf(gen->out, "#line %zu \"", line);
+    fprintf(gen->out, "\n#line %zu \"", line);
     for (const char *p = gen->source_file; *p; ++p) {
         if (*p == '\\') fputs("\\\\", gen->out);
         else if (*p == '"') fputs("\\\"", gen->out);
@@ -690,7 +705,7 @@ bool upl_codegen_generate(UplCodeGen *gen, const UplAstNode *program) {
                 fprintf(gen->out, ") ");
             }
 
-            emit_block(gen, l->node->as.decl_fn.body);
+            emit_block_ex(gen, l->node->as.decl_fn.body, is_entrypoint);
             fprintf(gen->out, "\n");
         }
     }

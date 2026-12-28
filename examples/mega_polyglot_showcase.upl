@@ -1,0 +1,119 @@
+// ============================================================================
+// UPL+ v3.4.0 — MEGA POLYGLOT COEXISTENCE SHOWCASE
+// ============================================================================
+// One single file. One single AST. One single native C99 binary (0 overhead).
+// Alternates: Go, Java, Lua, Ruby, Pascal, C++, Python, JS/TS, BASIC, Nim/Ada,
+// Perl/VB, Lisp, Rust, Spanish, French, Japanese, and inline C99 / Unix!
+// ============================================================================
+
+package mega_polyglot;
+require std.arena;
+
+// 1. Pascal / Delphi
+record Payload {
+    value: i32,
+    tag: i32
+}
+
+// 2. C++ & Java constants
+constexpr CPP_BASE: i32 = 4;
+final JAVA_STEP: i32 = 2;
+
+// 3. Python
+def step_python(x: i32) -> i32 {
+    return x + CPP_BASE;
+}
+
+// 4. Go / Swift
+func step_go(x: i32) -> i32 {
+    return x * JAVA_STEP;
+}
+
+// 5. JavaScript / TypeScript + Lua + BASIC
+export function step_js_lua_basic(x: i32) -> i32 {
+    local lua_off: i32 = 3;
+    dim basic_off: i32 = 1;
+    return x + lua_off + basic_off;
+}
+
+// 6. Nim / Ada + C / JS switch
+proc step_nim_switch(x: i32) -> i32 {
+    switch (x) {
+        case 12: { return x + 6; }
+        default: { return x; }
+    }
+}
+
+// 7. Perl / Visual Basic
+sub step_perl_vb(x: i32) -> i32 {
+    return x * 2;
+}
+
+// 8. Lisp
+defun step_lisp(x: i32) -> i32 {
+    return x + 4;
+}
+
+// 9. Rust
+fn step_rust(x: i32) -> i32 {
+    let mut y: i32 = x;
+    y = y + 1;
+    return y;
+}
+
+// 10. Spanish (Español)
+funcion paso_espanol(x: i32) -> i32 {
+    sea r: i32 = x;
+    si (r > 0) {
+        retornar r + 1;
+    }
+    retornar r;
+}
+
+// 11. French (Français)
+fonction etape_francais(x: i32) -> i32 {
+    retourner x;
+}
+
+// 12. Japanese (日本語)
+関数 step_japanese(x: i32) -> i32 {
+    変数 out: i32 = x;
+    戻す out;
+}
+
+// 13. Entrypoint: chains all 12 styles + shared 64B arena + inline C99
+def main() -> i32 {
+    var ar: *void = arena_crear(256);
+    if (ar == 0) { return 1; }
+    var slot: *void = arena_alloc(ar, 64, 64);
+    if (slot == 0) { arena_destruir(ar); return 2; }
+
+    local mut v: i32 = 0;
+    v = step_python(v);           // 0  ->  4
+    v = step_go(v);               // 4  ->  8
+    v = step_js_lua_basic(v);     // 8  -> 12
+    v = step_nim_switch(v);       // 12 -> 18
+    v = step_perl_vb(v);          // 18 -> 36
+    v = step_lisp(v);             // 36 -> 40
+    v = step_rust(v);             // 40 -> 41
+    v = paso_espanol(v);          // 41 -> 42
+    v = etape_francais(v);        // 42 -> 42
+    v = step_japanese(v);         // 42 -> 42
+
+    var pico: u64 = arena_pico(ar);
+    arena_destruir(ar);
+
+    if (v != 42) { return 3; }
+
+    // 14. Native C99 / Unix output
+    embed {
+        printf("============================================================\n");
+        printf("[PASS] MEGA POLYGLOT SHOWCASE (14 styles, 1 binary)\n");
+        printf("  Py -> Go -> JS/Lua/BASIC -> Nim/C -> Perl/VB -> Lisp\n");
+        printf("  -> Rust -> ES -> FR -> JA -> C99 + 64B std.arena\n");
+        printf("  Final result = %d (expected 42) | Arena peak = %llu B\n",
+               v, (unsigned long long)pico);
+        printf("============================================================\n");
+    }
+    return 0;
+}

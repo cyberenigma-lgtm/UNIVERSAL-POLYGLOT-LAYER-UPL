@@ -1,0 +1,206 @@
+// ============================================================================
+// UPL STANDARD LIBRARY: LINEAR ARENA ALLOCATOR (std::arena)
+// Language: Pure UPL+ / Native Systems Standard Library
+// Author: Jose Manuel Moreno (Noxferion)
+// ============================================================================
+// Deterministic bump/linear arena allocator with power-of-two alignment,
+// mark/restore checkpoints, peak watermark tracking, and O(1) reset.
+// Ideal for zero-alloc streaming, parsers, frame buffers, and shared memory
+// across multilingual UPL+ modules and C99/FFI code without heap churn.
+// ============================================================================
+
+modulo std_arena;
+
+embed {
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <stdbool.h>
+
+#if defined(_WIN32)
+#include <malloc.h>
+#endif
+
+#define UPL_ARENA_BASE_ALIGN 64
+
+static void *upl_arena_os_alloc(size_t size) {
+#if defined(_WIN32)
+    return _aligned_malloc(size, UPL_ARENA_BASE_ALIGN);
+#elif defined(__unix__) || defined(__APPLE__) || defined(__linux__)
+    void *raw = NULL;
+    if (posix_memalign(&raw, UPL_ARENA_BASE_ALIGN, size) != 0) {
+        return NULL;
+    }
+    return raw;
+#else
+    return malloc(size);
+#endif
+}
+
+static void upl_arena_os_free(void *ptr) {
+    if (!ptr) return;
+#if defined(_WIN32)
+    _aligned_free(ptr);
+#else
+    free(ptr);
+#endif
+}
+
+typedef struct {
+    uint8_t *base;
+    size_t capacity;
+    size_t offset;
+    size_t peak;
+    uint64_t resets;
+} UplArena;
+
+static size_t upl_arena_align_up(size_t value, size_t alignment) {
+    if (alignment == 0) alignment = 8;
+    if ((alignment & (alignment - 1)) != 0) {
+        size_t pow2 = 1;
+        while (pow2 < alignment) {
+            if (pow2 > (SIZE_MAX >> 1)) {
+                return SIZE_MAX; /* Cannot round up without overflowing size_t */
+            }
+            pow2 <<= 1;
+        }
+        alignment = pow2;
+    }
+    if (alignment > (SIZE_MAX >> 1) + 1) {
+        return SIZE_MAX;
+    }
+    size_t mask = alignment - 1;
+    if (value > SIZE_MAX - mask) return SIZE_MAX;
+    return (value + mask) & ~mask;
+}
+}
+
+// 1. Create a linear arena of `capacidad_bytes` bytes (returns NULL on failure)
+pub fn arena_crear(capacidad_bytes: u64) -> *void {
+    let mut ptr: *void = 0;
+    embed {
+        if (capacidad_bytes == 0) return NULL;
+        UplArena *ar = (UplArena*)calloc(1, sizeof(UplArena));
+        if (!ar) return NULL;
+        ar->base = (uint8_t*)upl_arena_os_alloc((size_t)capacidad_bytes);
+        if (!ar->base) {
+            free(ar);
+            return NULL;
+        }
+        ar->capacity = (size_t)capacidad_bytes;
+        ar->offset = 0;
+        ar->peak = 0;
+        ar->resets = 0;
+        return (void*)ar;
+    }
+    retornar ptr;
+}
+
+// 2. Allocate `tam_bytes` aligned to `alineacion` (power of two; 0 defaults to 8).
+// Returns zero-initialized slice pointer or NULL if out of capacity / overflow.
+pub fn arena_alloc(a: *void, tam_bytes: u64, alineacion: u64) -> *void {
+    let mut res: *void = 0;
+    embed {
+        UplArena *ar = (UplArena*)a;
+        if (!ar || !ar->base || tam_bytes == 0) return NULL;
+        size_t size = (size_t)tam_bytes;
+        if (alineacion > (uint64_t)ar->capacity) return NULL;
+        size_t aligned = upl_arena_align_up(ar->offset, (size_t)alineacion);
+        if (aligned == SIZE_MAX || aligned > ar->capacity || size > ar->capacity - aligned) {
+            return NULL;
+        }
+        uint8_t *out = ar->base + aligned;
+        memset(out, 0, size);
+        ar->offset = aligned + size;
+        if (ar->offset > ar->peak) {
+            ar->peak = ar->offset;
+        }
+        return (void*)out;
+    }
+    retornar res;
+}
+
+// 3. Save current offset checkpoint for scoped/temporary allocations
+pub fn arena_marcar(a: *void) -> u64 {
+    embed {
+        UplArena *ar = (UplArena*)a;
+        return ar ? (uint64_t)ar->offset : 0;
+    }
+    retornar 0;
+}
+
+// 4. Rewind arena offset to a previously saved checkpoint
+pub fn arena_restaurar(a: *void, marca: u64) -> bool {
+    embed {
+        UplArena *ar = (UplArena*)a;
+        if (!ar || marca > (uint64_t)ar->offset) return false;
+        ar->offset = (size_t)marca;
+        return true;
+    }
+    retornar false;
+}
+
+// 5. Reset arena in O(1) without freeing backing memory (ready for reuse)
+pub fn arena_reset(a: *void) -> bool {
+    embed {
+        UplArena *ar = (UplArena*)a;
+        if (!ar) return false;
+        ar->offset = 0;
+        ar->resets++;
+        return true;
+    }
+    retornar false;
+}
+
+// 6. Query current bytes used
+pub fn arena_usado(a: *void) -> u64 {
+    embed {
+        UplArena *ar = (UplArena*)a;
+        return ar ? (uint64_t)ar->offset : 0;
+    }
+    retornar 0;
+}
+
+// 7. Query total capacity in bytes
+pub fn arena_capacidad(a: *void) -> u64 {
+    embed {
+        UplArena *ar = (UplArena*)a;
+        return ar ? (uint64_t)ar->capacity : 0;
+    }
+    retornar 0;
+}
+
+// 8. Query remaining bytes available
+pub fn arena_restante(a: *void) -> u64 {
+    embed {
+        UplArena *ar = (UplArena*)a;
+        if (!ar || ar->offset >= ar->capacity) return 0;
+        return (uint64_t)(ar->capacity - ar->offset);
+    }
+    retornar 0;
+}
+
+// 9. Query historical peak bytes used (high-water mark)
+pub fn arena_pico(a: *void) -> u64 {
+    embed {
+        UplArena *ar = (UplArena*)a;
+        return ar ? (uint64_t)ar->peak : 0;
+    }
+    retornar 0;
+}
+
+// 10. Destroy arena and free backing buffer
+pub fn arena_destruir(a: *void) -> bool {
+    embed {
+        UplArena *ar = (UplArena*)a;
+        if (!ar) return false;
+        if (ar->base) {
+            upl_arena_os_free(ar->base);
+            ar->base = NULL;
+        }
+        free(ar);
+        return true;
+    }
+    retornar false;
+}
+

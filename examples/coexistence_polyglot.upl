@@ -1,0 +1,76 @@
+// ============================================================================
+// EXAMPLE: Multilingual Coexistence & Shared Zero-Alloc Arena (UPL+ v3.4.0)
+// ============================================================================
+// Philosophy: UPL+ does NOT replace your languages or force English syntax.
+// It is the lightweight optimization layer where multiple human languages and
+// native C99 code coexist in ONE single binary with shared arena memory.
+// ============================================================================
+
+importar std.arena;
+importar std.result;
+
+embed {
+#include <stdio.h>
+#include <stdint.h>
+}
+
+// 🇪🇸 Spanish: initializes a batch inside the shared arena
+funcion inicializar_lote_es(buf: *void, n: i64) -> Resultado {
+    si (buf == 0 || n <= 0) {
+        retornar resultado_err(-1);
+    }
+    embed {
+        int64_t *arr = (int64_t*)buf;
+        for (int64_t i = 0; i < n; i++) {
+            arr[i] = (i + 1) * 10;
+        }
+    }
+    retornar resultado_ok(n);
+}
+
+// 🇬🇧 English: computes checksum over the exact same arena buffer
+pub fn compute_sum_en(buf: *void, n: i64) -> i64 {
+    let mut total: i64 = 0;
+    embed {
+        int64_t *arr = (int64_t*)buf;
+        for (int64_t i = 0; i < n; i++) {
+            total += arr[i];
+        }
+    }
+    return total;
+}
+
+// 🇫🇷 French: validates result and prints coexistence summary
+fonction valider_total_fr(sum: i64, expected: i64) -> bool {
+    retourner sum == expected;
+}
+
+funcion main() -> i32 {
+    // One shared 1024-byte arena, zero extra heap allocations per module
+    var ar: *void = arena_crear(1024);
+    si (ar == 0) { retornar 1; }
+
+    var n: i64 = 8;
+    var buf: *void = arena_alloc(ar, (n as u64) * 8, 16);
+    var r_init: Resultado = inicializar_lote_es(buf, n);
+    si (resultado_es_err(r_init)) {
+        arena_destruir(ar);
+        retornar 2;
+    }
+
+    var total: i64 = compute_sum_en(buf, n);
+    var ok: bool = valider_total_fr(total, 360);
+    var pico: u64 = arena_pico(ar);
+
+    arena_reset(ar);
+    arena_destruir(ar);
+
+    si (!ok) { retornar 3; }
+
+    embed {
+        printf("[OK] Polyglot coexistence (ES + EN + FR + C99) | sum=%lld | shared arena peak=%llu B\n",
+               (long long)total, (unsigned long long)pico);
+    }
+    retornar 0;
+}
+

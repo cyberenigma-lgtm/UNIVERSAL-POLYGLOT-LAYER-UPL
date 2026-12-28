@@ -89,35 +89,40 @@ static bool is_ident_char(char c) {
 }
 
 static TokenType match_keyword(const char* lexeme) {
-    // 1. Modularidad y visibilidad (EN, ES, FR/BE, NL/BE, DE, IT/PT, RU, ZH, JA, KO, AR, HI)
+    // 1. Modularidad y visibilidad (EN, ES, FR/BE, NL/BE, DE, IT/PT, RU, ZH, JA, KO, AR, HI + Go/Java/C++/JS)
     if (strcmp(lexeme, "module") == 0 || strcmp(lexeme, "modulo") == 0 || strcmp(lexeme, "módulo") == 0 ||
+        strcmp(lexeme, "package") == 0 || strcmp(lexeme, "namespace") == 0 ||
         strcmp(lexeme, "modul") == 0 || strcmp(lexeme, "модуль") == 0 ||
         strcmp(lexeme, "模块") == 0 || strcmp(lexeme, "モジュール") == 0 || strcmp(lexeme, "모듈") == 0 ||
         strcmp(lexeme, "وحدة") == 0 || strcmp(lexeme, "मॉड्यूल") == 0)
         return TOKEN_KEYWORD_MODULE;
 
     if (strcmp(lexeme, "import") == 0 || strcmp(lexeme, "importar") == 0 || strcmp(lexeme, "importer") == 0 ||
+        strcmp(lexeme, "include") == 0 || strcmp(lexeme, "require") == 0 ||
         strcmp(lexeme, "importeer") == 0 || strcmp(lexeme, "importiere") == 0 || strcmp(lexeme, "importa") == 0 ||
         strcmp(lexeme, "импорт") == 0 || strcmp(lexeme, "导入") == 0 || strcmp(lexeme, "取り込む") == 0 || strcmp(lexeme, "가져오기") == 0 ||
         strcmp(lexeme, "استيراد") == 0 || strcmp(lexeme, "आयात") == 0)
         return TOKEN_KEYWORD_IMPORT;
 
     if (strcmp(lexeme, "pub") == 0 || strcmp(lexeme, "publico") == 0 || strcmp(lexeme, "público") == 0 ||
-        strcmp(lexeme, "public") == 0 || strcmp(lexeme, "publiek") == 0 || strcmp(lexeme, "oeffentlich") == 0 ||
+        strcmp(lexeme, "public") == 0 || strcmp(lexeme, "export") == 0 || strcmp(lexeme, "publiek") == 0 || strcmp(lexeme, "oeffentlich") == 0 ||
         strcmp(lexeme, "pubblico") == 0 || strcmp(lexeme, "публичный") == 0 ||
         strcmp(lexeme, "公开") == 0 || strcmp(lexeme, "公開") == 0 || strcmp(lexeme, "공개") == 0 ||
         strcmp(lexeme, "عام") == 0 || strcmp(lexeme, "सार्वजनिक") == 0)
         return TOKEN_KEYWORD_PUB;
 
-    // 2. Subrutinas, variables y estructuras
+    // 2. Subrutinas, variables y estructuras (incl. Python/Go/JS/TS/Nim/Ada/Perl/VB/Lisp/Lua/BASIC/C++/Java/Pascal)
     if (strcmp(lexeme, "fn") == 0 || strcmp(lexeme, "funcion") == 0 || strcmp(lexeme, "función") == 0 ||
+        strcmp(lexeme, "def") == 0 || strcmp(lexeme, "func") == 0 || strcmp(lexeme, "function") == 0 ||
+        strcmp(lexeme, "proc") == 0 || strcmp(lexeme, "sub") == 0 || strcmp(lexeme, "defun") == 0 ||
         strcmp(lexeme, "fonction") == 0 || strcmp(lexeme, "functie") == 0 || strcmp(lexeme, "funktion") == 0 ||
         strcmp(lexeme, "funzione") == 0 || strcmp(lexeme, "função") == 0 || strcmp(lexeme, "функция") == 0 ||
         strcmp(lexeme, "函数") == 0 || strcmp(lexeme, "関数") == 0 || strcmp(lexeme, "함수") == 0 ||
         strcmp(lexeme, "دالة") == 0 || strcmp(lexeme, "फलन") == 0)
         return TOKEN_KEYWORD_FN;
 
-    if (strcmp(lexeme, "let") == 0 || strcmp(lexeme, "var") == 0 || strcmp(lexeme, "sea") == 0 || strcmp(lexeme, "soit") == 0 ||
+    if (strcmp(lexeme, "let") == 0 || strcmp(lexeme, "var") == 0 || strcmp(lexeme, "local") == 0 || strcmp(lexeme, "dim") == 0 ||
+        strcmp(lexeme, "sea") == 0 || strcmp(lexeme, "soit") == 0 ||
         strcmp(lexeme, "laat") == 0 || strcmp(lexeme, "lass") == 0 || strcmp(lexeme, "пусть") == 0 ||
         strcmp(lexeme, "令") == 0 || strcmp(lexeme, "変数") == 0 || strcmp(lexeme, "변수") == 0 ||
         strcmp(lexeme, "متغير") == 0 || strcmp(lexeme, "मान") == 0)
@@ -128,11 +133,12 @@ static TokenType match_keyword(const char* lexeme) {
         strcmp(lexeme, "可变") == 0 || strcmp(lexeme, "可変") == 0 || strcmp(lexeme, "가변") == 0)
         return TOKEN_KEYWORD_MUT;
 
-    if (strcmp(lexeme, "const") == 0 || strcmp(lexeme, "constante") == 0 || strcmp(lexeme, "konstante") == 0 ||
+    if (strcmp(lexeme, "const") == 0 || strcmp(lexeme, "constante") == 0 || strcmp(lexeme, "constexpr") == 0 ||
+        strcmp(lexeme, "final") == 0 || strcmp(lexeme, "konstante") == 0 ||
         strcmp(lexeme, "константа") == 0 || strcmp(lexeme, "常量") == 0 || strcmp(lexeme, "定数") == 0 || strcmp(lexeme, "상수") == 0)
         return TOKEN_KEYWORD_CONST;
 
-    if (strcmp(lexeme, "struct") == 0 || strcmp(lexeme, "estructura") == 0 || strcmp(lexeme, "structure") == 0 ||
+    if (strcmp(lexeme, "struct") == 0 || strcmp(lexeme, "record") == 0 || strcmp(lexeme, "estructura") == 0 || strcmp(lexeme, "structure") == 0 ||
         strcmp(lexeme, "structuur") == 0 || strcmp(lexeme, "struktur") == 0 || strcmp(lexeme, "struttura") == 0 ||
         strcmp(lexeme, "estrutura") == 0 || strcmp(lexeme, "структура") == 0 ||
         strcmp(lexeme, "结构体") == 0 || strcmp(lexeme, "構造体") == 0 || strcmp(lexeme, "구조체") == 0)
@@ -194,7 +200,7 @@ static TokenType match_keyword(const char* lexeme) {
         strcmp(lexeme, "枚举") == 0 || strcmp(lexeme, "列挙") == 0 || strcmp(lexeme, "열거") == 0)
         return TOKEN_KEYWORD_ENUM;
 
-    if (strcmp(lexeme, "match") == 0 || strcmp(lexeme, "segun") == 0 || strcmp(lexeme, "según") == 0 ||
+    if (strcmp(lexeme, "match") == 0 || strcmp(lexeme, "switch") == 0 || strcmp(lexeme, "segun") == 0 || strcmp(lexeme, "según") == 0 ||
         strcmp(lexeme, "selon") == 0 || strcmp(lexeme, "keuze") == 0 || strcmp(lexeme, "auswahl") == 0 ||
         strcmp(lexeme, "выбор") == 0 || strcmp(lexeme, "匹配") == 0 || strcmp(lexeme, "一致") == 0 || strcmp(lexeme, "매치") == 0)
         return TOKEN_KEYWORD_MATCH;

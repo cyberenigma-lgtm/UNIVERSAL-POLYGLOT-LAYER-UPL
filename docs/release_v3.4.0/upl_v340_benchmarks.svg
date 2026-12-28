@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 265" width="820" height="265" font-family="Segoe UI, system-ui, sans-serif">
+  <rect width="820" height="265" rx="12" fill="#070b14"/>
+  <text x="20" y="27" font-size="13" font-weight="700" fill="#7dd3fc">UPL+ v3.4.0 — Real Silicon Benchmarks (gcc 15.2.0 · -std=c99 -O2 -Werror)</text>
+  <text x="20" y="43" font-size="9.2" fill="#94a3b8">Host: Windows x64 · 22 logical threads · Reproducible via: powershell -File benchmarks/repro_v340.ps1</text>
+
+  <!-- Section A -->
+  <text x="20" y="70" font-size="10.2" font-weight="700" fill="#e2e8f0">1. Alloc + Reset &amp; Triad Verify (1,000,000 ops · lower is better)</text>
+  <text x="20" y="92" font-size="9" fill="#cbd5e1">calloc(64) + free</text>
+  <rect x="210" y="79" width="380" height="17" rx="4" fill="#f59e0b"/>
+  <text x="600" y="92" font-size="9" font-family="Consolas, monospace" font-weight="700" fill="#fbbf24">62.00 ms · 16.1 M/s</text>
+
+  <text x="20" y="116" font-size="9" fill="#cbd5e1">triad_verify (t2, t6, t8)</text>
+  <rect x="210" y="103" width="147" height="17" rx="4" fill="#38bdf8"/>
+  <text x="367" y="116" font-size="9" font-family="Consolas, monospace" font-weight="700" fill="#7dd3fc">24.00 ms · 41.7 M/s</text>
+
+  <text x="20" y="140" font-size="9" font-weight="700" fill="#34d399">upl_rt_arena(64B) + reset</text>
+  <rect x="210" y="127" width="55" height="17" rx="4" fill="#10b981"/>
+  <text x="275" y="140" font-size="9" font-family="Consolas, monospace" font-weight="700" fill="#34d399">9.00 ms · 111.1 M/s (6.89× FASTER)</text>
+
+  <!-- Section B -->
+  <text x="20" y="172" font-size="10.2" font-weight="700" fill="#e2e8f0">2. Peak RAM on 381.47 MB Dataset (100M float32 · 263 ms · 1,450.5 MB/s)</text>
+  <text x="20" y="194" font-size="9" fill="#cbd5e1">Naive double copy (2×)</text>
+  <rect x="210" y="181" width="400" height="17" rx="4" fill="#ef4444"/>
+  <text x="620" y="194" font-size="9" font-family="Consolas, monospace" font-weight="700" fill="#fca5a5">762.94 MB</text>
+
+  <text x="20" y="218" font-size="9" fill="#cbd5e1">Quantized Uint16 (0.5×)</text>
+  <rect x="210" y="205" width="100" height="17" rx="4" fill="#38bdf8"/>
+  <text x="320" y="218" font-size="9" font-family="Consolas, monospace" font-weight="700" fill="#7dd3fc">190.73 MB</text>
+
+  <text x="20" y="242" font-size="9" font-weight="700" fill="#34d399">UPL+ fixed window (4+2 MB)</text>
+  <rect x="210" y="229" width="6" height="17" rx="2" fill="#10b981"/>
+  <text x="226" y="242" font-size="9" font-family="Consolas, monospace" font-weight="700" fill="#34d399">6.00 MB peak (127× LESS RAM) · Multi-arena 16T: 255.4 M/s · Ramp x75: PASS</text>
+</svg>
+

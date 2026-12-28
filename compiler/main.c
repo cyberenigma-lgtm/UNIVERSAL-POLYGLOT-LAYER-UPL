@@ -26,6 +26,7 @@ static void __attribute__((destructor)) __uplc_hold_console(void) {
 }
 #else
 #  include <strings.h>
+#  include <sys/wait.h>
 #endif
 
 static bool safe_append(char *dst, size_t dst_cap, const char *src) {
@@ -226,10 +227,18 @@ static char* read_and_resolve_source_dragon(const char *path, int depth) {
         while (*trim == ' ' || *trim == '\t' || *trim == '\r') trim++;
 
         bool is_imp = false;
-        if (strncmp(trim, "import ", 7) == 0) {
-            is_imp = true; trim += 7;
-        } else if (strncmp(trim, "importar ", 9) == 0) {
-            is_imp = true; trim += 9;
+        static const char *const import_kws[] = {
+            "import ", "importar ", "importer ", "importeer ", "importiere ",
+            "importa ", "include ", "require ",
+            "импорт ", "导入 ", "取り込む ", "가져오기 ", "استيراد ", "आयात "
+        };
+        for (size_t k = 0; k < sizeof(import_kws) / sizeof(import_kws[0]); ++k) {
+            size_t kwlen = strlen(import_kws[k]);
+            if (strncmp(trim, import_kws[k], kwlen) == 0) {
+                is_imp = true;
+                trim += kwlen;
+                break;
+            }
         }
 
         if (is_imp) {
@@ -1381,7 +1390,14 @@ int main(int argc, char **argv) {
         }
 #endif
         int run_ret = system(exe_filename);
-        (void)run_ret;
+        upl_arena_free(&arena);
+        free(source);
+#ifdef _WIN32
+        return run_ret;
+#else
+        if (run_ret == -1) return 1;
+        return WIFEXITED(run_ret) ? WEXITSTATUS(run_ret) : 1;
+#endif
     }
 
     upl_arena_free(&arena);

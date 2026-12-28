@@ -1,3 +1,17 @@
+## [3.4.0] - 2026-12-27 — Polyglot Coexistence, 64B Hardware Arena & Strict C99 Edition
+### Added & Fixed
+- **Linear Hardware-Aligned Arena (`modules/std/arena.upl`):** 64-byte aligned backing allocation (`_aligned_malloc` on Windows x64, `posix_memalign` on Linux/macOS/Unix, ANSI C `malloc` fallback), `arena_marcar`/`arena_restaurar`, `arena_pico`, `O(1)` reset, and overflow/OOM guards.
+- **Strict Arena Stress Test (`tests/test_std_arena_stress.upl`):** 10,000 reset/alloc cycles, `p64 % 64 == 0` assertion, `UINT64_MAX` overflow checks, non-power-of-two alignments, zero-init after reset, and NULL safety.
+- **Cross-Platform Exit Code Propagation (`compiler/main.c`):** `uplc run` now returns the real child process exit code (`return run_ret;` on Windows, `WIFEXITED/WEXITSTATUS` on POSIX).
+- **Programming-Language Aliases (`compiler/lexer.c`):** added `def`, `func`, `function`, `proc`, `sub`, `defun`, `local`, `dim`, `constexpr`, `final`, `record`, `switch`, `package`, `namespace`, `include`, `require`, and `export` (zero runtime overhead).
+- **Dotted Imports Across All 14 Aliases (`compiler/main.c`):** `require std.arena;`, `include std.result;`, and all human-language import keywords now resolve `modules/std/*.upl`.
+- **Coexistence Examples & Tests:** `examples/coexistence_polyglot.upl` (`ES + EN + FR + C99` sharing one `std.arena`) and `tests/test_polyglot_prog_langs.upl`.
+- **Cleaner C99 Codegen (`compiler/upl_codegen.c`):** eliminated duplicate unreachable `defer` blocks after `return` and silenced unused `argc`/`argv` in `main()` for clean `-std=c99 -O2 -Wall -Wextra -Wpedantic -Wshadow -Werror` compilation.
+- **WASM Playground & Extension:** added `🌐 Coexistencia (Py/Go/JS/ES)` preset, inline SVG favicon (0 404s), `Status : BLOCKED (error)` audit feedback, fixed `defer LIFO` preset signature, and updated `syntaxes/upl.tmLanguage.json`.
+- **Strict Verification Suite (`tests/run_strict_suite.ps1`):** `PASS=9 | FAIL=0` under `-Werror`.
+- **Release Notes:** [docs/RELEASE_NOTES_v3.4.0.md](docs/RELEASE_NOTES_v3.4.0.md).
+
+---
 ## [3.3.0] - 2026-12-27 — Antigravity IDE Extension & Diagnostics Edition
 ### Added & Changed
 - **Extensión oficial UPL+ v3.3.0 para Antigravity IDE / VS Code (`extensions/upl-vscode/`):**

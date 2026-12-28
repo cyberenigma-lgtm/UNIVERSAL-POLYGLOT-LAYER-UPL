@@ -1,0 +1,193 @@
+// ============================================================================
+// UPL+ v3.4.0 — VISUAL DEMO: 12-COLOR NATIVE WINDOW (POLYGLOT EDITION)
+// ============================================================================
+// One single native Win32 desktop window (0 Electron, 0 Python, 0 frameworks).
+// Each of the 12 color calculation / label functions is written in a different
+// programming-language / human-language style, all compiling to ONE C99 AST!
+// ============================================================================
+
+package polyglot_12colors;
+
+// Pascal / Delphi
+record ColorDef {
+    r: i32,
+    g: i32,
+    b: i32
+}
+
+// C++ / Java constants
+constexpr TILE_COLS: i32 = 4;
+final TILE_ROWS: i32 = 3;
+
+// 12 functions in 12 different styles returning packed 0x00RRGGBB colors
+def color_python() -> i32      { return 0xE11D48; } // Python: Crimson
+func color_go() -> i32         { return 0xF97316; } // Go: Orange
+function color_js() -> i32     { return 0xFACC15; } // JS/TS: Yellow
+proc color_nim() -> i32        { return 0x22C55E; } // Nim/Ada: Emerald
+sub color_perl_vb() -> i32     { return 0x14B8A6; } // Perl/VB: Teal
+defun color_lisp() -> i32      { return 0x06B6D4; } // Lisp: Cyan
+fn color_rust() -> i32         { return 0x3B82F6; } // Rust: Blue
+funcion color_es() -> i32      { retornar 0x6366F1; } // Español: Indigo
+fonction color_fr() -> i32     { retourner 0x8B5CF6; } // Français: Violet
+関数 color_ja() -> i32         { 戻す 0xD946EF; }     // 日本語: Fuchsia
+export fn color_ts() -> i32    { return 0xEC4899; } // TypeScript: Pink
+func color_c_unix() -> i32     { local c: i32 = 0x64748B; return c; } // C/Unix/Lua: Slate
+
+embed {
+#if defined(_WIN32)
+#include <windows.h>
+#include <stdio.h>
+
+static COLORREF g_colors[12];
+static const char *g_names[12] = {
+    "1. Python (def)",
+    "2. Go (func)",
+    "3. JS/TS (function)",
+    "4. Nim/Ada (proc)",
+    "5. Perl/VB (sub)",
+    "6. Lisp (defun)",
+    "7. Rust (fn)",
+    "8. Espanol (funcion)",
+    "9. Francais (fonction)",
+    "10. Japanese (fn)",
+    "11. TypeScript (export)",
+    "12. C/Unix/Lua (local)"
+};
+static int g_selected = -1;
+
+static COLORREF to_colorref(int rgb) {
+    return RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+}
+
+static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    if (msg == WM_PAINT) {
+        PAINTSTRUCT ps;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        HBRUSH bg = CreateSolidBrush(RGB(10, 16, 29));
+        FillRect(hdc, &rc, bg);
+        DeleteObject(bg);
+
+        int pad = 16;
+        int top = 56;
+        int cw = (rc.right - pad * 5) / 4;
+        int ch = (rc.bottom - top - pad * 4) / 3;
+
+        SetBkMode(hdc, TRANSPARENT);
+        SetTextColor(hdc, RGB(125, 211, 252));
+        const char *hdr = "UPL+ v3.4.0 - 12 Colores / 12 Estilos en 1 Solo Binario Nativo (haz clic en un color)";
+        TextOutA(hdc, pad, 18, hdr, (int)strlen(hdr));
+
+        for (int i = 0; i < 12; ++i) {
+            int col = i % 4;
+            int row = i / 4;
+            RECT tile;
+            tile.left   = pad + col * (cw + pad);
+            tile.top    = top + row * (ch + pad);
+            tile.right  = tile.left + cw;
+            tile.bottom = tile.top + ch;
+
+            HBRUSH br = CreateSolidBrush(g_colors[i]);
+            FillRect(hdc, &tile, br);
+            DeleteObject(br);
+
+            if (i == g_selected) {
+                HBRUSH border = CreateSolidBrush(RGB(255, 255, 255));
+                FrameRect(hdc, &tile, border);
+                InflateRect(&tile, -2, -2);
+                FrameRect(hdc, &tile, border);
+                DeleteObject(border);
+            }
+
+            SetTextColor(hdc, RGB(15, 23, 42));
+            TextOutA(hdc, tile.left + 8, tile.top + 8, g_names[i], (int)strlen(g_names[i]));
+            SetTextColor(hdc, RGB(255, 255, 255));
+            TextOutA(hdc, tile.left + 7, tile.top + 7, g_names[i], (int)strlen(g_names[i]));
+        }
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    if (msg == WM_LBUTTONDOWN) {
+        int x = LOWORD(lParam), y = HIWORD(lParam);
+        RECT rc; GetClientRect(hwnd, &rc);
+        int pad = 16, top = 56;
+        int cw = (rc.right - pad * 5) / 4;
+        int ch = (rc.bottom - top - pad * 4) / 3;
+        for (int i = 0; i < 12; ++i) {
+            int col = i % 4, row = i / 4;
+            int lx = pad + col * (cw + pad), ty = top + row * (ch + pad);
+            if (x >= lx && x <= lx + cw && y >= ty && y <= ty + ch) {
+                g_selected = i;
+                char title[128];
+                COLORREF c = g_colors[i];
+                snprintf(title, sizeof(title), "UPL+ v3.4.0 - %s | RGB(%u,%u,%u) #%02X%02X%02X",
+                         g_names[i], GetRValue(c), GetGValue(c), GetBValue(c),
+                         GetRValue(c), GetGValue(c), GetBValue(c));
+                SetWindowTextA(hwnd, title);
+                InvalidateRect(hwnd, NULL, FALSE);
+                break;
+            }
+        }
+        return 0;
+    }
+    if (msg == WM_DESTROY) {
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcA(hwnd, msg, wParam, lParam);
+}
+#endif
+}
+
+def main() -> i32 {
+    dim c0: i32 = color_python();
+    dim c1: i32 = color_go();
+    dim c2: i32 = color_js();
+    dim c3: i32 = color_nim();
+    dim c4: i32 = color_perl_vb();
+    dim c5: i32 = color_lisp();
+    dim c6: i32 = color_rust();
+    dim c7: i32 = color_es();
+    dim c8: i32 = color_fr();
+    dim c9: i32 = color_ja();
+    dim c10: i32 = color_ts();
+    dim c11: i32 = color_c_unix();
+
+    embed {
+#if defined(_WIN32)
+        g_colors[0] = to_colorref(c0);   g_colors[1] = to_colorref(c1);
+        g_colors[2] = to_colorref(c2);   g_colors[3] = to_colorref(c3);
+        g_colors[4] = to_colorref(c4);   g_colors[5] = to_colorref(c5);
+        g_colors[6] = to_colorref(c6);   g_colors[7] = to_colorref(c7);
+        g_colors[8] = to_colorref(c8);   g_colors[9] = to_colorref(c9);
+        g_colors[10] = to_colorref(c10); g_colors[11] = to_colorref(c11);
+
+        WNDCLASSA wc = {0};
+        wc.lpfnWndProc = WndProc;
+        wc.hInstance = GetModuleHandleA(NULL);
+        wc.lpszClassName = "UplPolyglot12Colors";
+        wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+        RegisterClassA(&wc);
+
+        HWND hwnd = CreateWindowExA(WS_EX_TOPMOST, wc.lpszClassName,
+            "UPL+ v3.4.0 - 12 Colores Poliglotas (Win32 Nativo)",
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            180, 140, 860, 480,
+            NULL, NULL, wc.hInstance, NULL);
+        if (!hwnd) return 1;
+        ShowWindow(hwnd, SW_SHOWNORMAL);
+        UpdateWindow(hwnd);
+        SetForegroundWindow(hwnd);
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+
+        MSG msg;
+        while (GetMessageA(&msg, NULL, 0, 0) > 0) {
+            TranslateMessage(&msg);
+            DispatchMessageA(&msg);
+        }
+#endif
+    }
+    return 0;
+}
+

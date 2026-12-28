@@ -1,0 +1,339 @@
+// ============================================================================
+// UPL+ v3.4.0 — RAW VULKAN 1.x BAREMETAL PRESENTATION (0 SDK · 0 HEADERS!)
+// ============================================================================
+// Zero Vulkan SDK. Zero vulkan.h. Zero glslc. Zero SDL. Zero GLFW.
+// Loads System32\vulkan-1.dll manually, declares minimal ABI-exact structs,
+// creates VkInstance -> VkSurfaceKHR -> VkDevice -> VkSwapchainKHR ->
+// VkCommandPool -> VkCommandBuffer -> Semaphores/Fence, and presents REAL
+// animated GPU frames at full speed with vkCmdClearColorImage + barriers!
+// Controls: SPACE = Pause/Resume | ESC = Exit
+// ============================================================================
+
+package upl_vulkan_baremetal;
+
+def vk_win_w() -> i32 { return 1024; }
+func vk_win_h() -> i32 { return 640; }
+
+embed {
+#if defined(_WIN32)
+#include <windows.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+
+/* ---- Minimal ABI-exact Vulkan 1.x definitions (zero vulkan.h / zero SDK) ---- */
+typedef uint32_t VkFlags;
+typedef uint32_t VkBool32;
+typedef uint64_t VkDeviceSize;
+typedef int32_t  VkResult;
+
+typedef struct VkInstance_T*       VkInstance;
+typedef struct VkPhysicalDevice_T* VkPhysicalDevice;
+typedef struct VkDevice_T*         VkDevice;
+typedef struct VkQueue_T*          VkQueue;
+typedef struct VkCommandPool_T*    VkCommandPool;
+typedef struct VkCommandBuffer_T*  VkCommandBuffer;
+typedef uint64_t VkSurfaceKHR;
+typedef uint64_t VkSwapchainKHR;
+typedef uint64_t VkImage;
+typedef uint64_t VkSemaphore;
+typedef uint64_t VkFence;
+
+#define VK_SUCCESS 0
+#define VK_API_VERSION_1_0 ((1U << 22) | (0U << 12) | 0U)
+#define VK_STRUCTURE_TYPE_APPLICATION_INFO            0
+#define VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO        1
+#define VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO    2
+#define VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO          3
+#define VK_STRUCTURE_TYPE_SUBMIT_INFO                 4
+#define VK_STRUCTURE_TYPE_FENCE_CREATE_INFO           8
+#define VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO       9
+#define VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO    39
+#define VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOC_INFO   40
+#define VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO   42
+#define VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER        45
+#define VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO   1000009000
+#define VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR   1000001000
+#define VK_STRUCTURE_TYPE_PRESENT_INFO_KHR            1000001001
+
+#define VK_FORMAT_B8G8R8A8_UNORM       44
+#define VK_COLOR_SPACE_SRGB_NONLINEAR  0
+#define VK_IMAGE_USAGE_TRANSFER_DST    0x00000002
+#define VK_IMAGE_USAGE_COLOR_ATTACH    0x00000010
+#define VK_SHARING_MODE_EXCLUSIVE      0
+#define VK_COMPOSITE_ALPHA_OPAQUE      0x00000001
+#define VK_PRESENT_MODE_FIFO_KHR       2
+#define VK_QUEUE_GRAPHICS_BIT          0x00000001
+#define VK_COMMAND_POOL_RESET_BIT      0x00000002
+#define VK_COMMAND_BUFFER_PRIMARY      0
+#define VK_FENCE_CREATE_SIGNALED_BIT   0x00000001
+#define VK_IMAGE_LAYOUT_UNDEFINED      0
+#define VK_IMAGE_LAYOUT_TRANSFER_DST   7
+#define VK_IMAGE_LAYOUT_PRESENT_SRC    1000001002
+#define VK_ACCESS_TRANSFER_WRITE_BIT   0x00001000
+#define VK_PIPELINE_STAGE_TOP          0x00000001
+#define VK_PIPELINE_STAGE_TRANSFER     0x00001000
+#define VK_PIPELINE_STAGE_BOTTOM       0x00002000
+#define VK_IMAGE_ASPECT_COLOR_BIT      0x00000001
+#define VK_QUEUE_FAMILY_IGNORED        (~0U)
+#define VK_SUBOPTIMAL_KHR              1000001003
+
+typedef struct { uint32_t sType; const void *pNext; const char *pApplicationName; uint32_t applicationVersion; const char *pEngineName; uint32_t engineVersion; uint32_t apiVersion; } VkApplicationInfo;
+typedef struct { uint32_t sType; const void *pNext; VkFlags flags; const VkApplicationInfo *pApplicationInfo; uint32_t enabledLayerCount; const char *const *ppEnabledLayerNames; uint32_t enabledExtensionCount; const char *const *ppEnabledExtensionNames; } VkInstanceCreateInfo;
+typedef struct { uint32_t sType; const void *pNext; VkFlags flags; HINSTANCE hinstance; HWND hwnd; } VkWin32SurfaceCreateInfoKHR;
+typedef struct { uint32_t sType; const void *pNext; VkFlags flags; uint32_t queueFamilyIndex; uint32_t queueCount; const float *pQueuePriorities; } VkDeviceQueueCreateInfo;
+typedef struct { uint32_t sType; const void *pNext; VkFlags flags; uint32_t queueCreateInfoCount; const VkDeviceQueueCreateInfo *pQueueCreateInfos; uint32_t enabledLayerCount; const char *const *ppEnabledLayerNames; uint32_t enabledExtensionCount; const char *const *ppEnabledExtensionNames; const void *pEnabledFeatures; } VkDeviceCreateInfo;
+typedef struct { uint32_t width, height; } VkExtent2D;
+typedef struct { uint32_t minImageCount, maxImageCount; VkExtent2D currentExtent, minImageExtent, maxImageExtent; uint32_t maxImageArrayLayers, supportedTransforms, currentTransform, supportedCompositeAlpha, supportedUsageFlags; } VkSurfaceCapabilitiesKHR;
+typedef struct { uint32_t sType; const void *pNext; VkFlags flags; VkSurfaceKHR surface; uint32_t minImageCount; uint32_t imageFormat; uint32_t imageColorSpace; VkExtent2D imageExtent; uint32_t imageArrayLayers; uint32_t imageUsage; uint32_t imageSharingMode; uint32_t queueFamilyIndexCount; const uint32_t *pQueueFamilyIndices; uint32_t preTransform; uint32_t compositeAlpha; uint32_t presentMode; VkBool32 clipped; VkSwapchainKHR oldSwapchain; } VkSwapchainCreateInfoKHR;
+typedef struct { uint32_t sType; const void *pNext; VkFlags flags; uint32_t queueFamilyIndex; } VkCommandPoolCreateInfo;
+typedef struct { uint32_t sType; const void *pNext; VkCommandPool commandPool; uint32_t level; uint32_t commandBufferCount; } VkCommandBufferAllocateInfo;
+typedef struct { uint32_t sType; const void *pNext; VkFlags flags; const void *pInheritanceInfo; } VkCommandBufferBeginInfo;
+typedef struct { uint32_t sType; const void *pNext; VkFlags flags; } VkSemaphoreCreateInfo;
+typedef struct { uint32_t sType; const void *pNext; VkFlags flags; } VkFenceCreateInfo;
+typedef struct { uint32_t aspectMask; uint32_t baseMipLevel, levelCount, baseArrayLayer, layerCount; } VkImageSubresourceRange;
+typedef struct { uint32_t sType; const void *pNext; VkFlags srcAccessMask, dstAccessMask; uint32_t oldLayout, newLayout, srcQueueFamilyIndex, dstQueueFamilyIndex; VkImage image; VkImageSubresourceRange subresourceRange; } VkImageMemoryBarrier;
+typedef union  { float float32[4]; int32_t int32[4]; uint32_t uint32[4]; } VkClearColorValue;
+typedef struct { uint32_t sType; const void *pNext; uint32_t waitSemaphoreCount; const VkSemaphore *pWaitSemaphores; const VkFlags *pWaitDstStageMask; uint32_t commandBufferCount; const VkCommandBuffer *pCommandBuffers; uint32_t signalSemaphoreCount; const VkSemaphore *pSignalSemaphores; } VkSubmitInfo;
+typedef struct { uint32_t sType; const void *pNext; uint32_t waitSemaphoreCount; const VkSemaphore *pWaitSemaphores; uint32_t swapchainCount; const VkSwapchainKHR *pSwapchains; const uint32_t *pImageIndices; VkResult *pResults; } VkPresentInfoKHR;
+typedef struct { VkFlags queueFlags; uint32_t queueCount; uint32_t timestampValidBits; uint32_t minImageTransferGranularity[3]; } VkQueueFamilyProperties;
+typedef struct { uint32_t apiVersion, driverVersion, vendorID, deviceID, deviceType; char deviceName[256]; uint8_t pipelineCacheUUID[16]; uint8_t rest[768]; } VkPhysicalDeviceProperties;
+
+typedef void*    (APIENTRY *PFN_vkGetInstanceProcAddr)(VkInstance, const char*);
+typedef VkResult (APIENTRY *PFN_vkCreateInstance)(const VkInstanceCreateInfo*, const void*, VkInstance*);
+typedef void     (APIENTRY *PFN_vkDestroyInstance)(VkInstance, const void*);
+typedef VkResult (APIENTRY *PFN_vkEnumeratePhysicalDevices)(VkInstance, uint32_t*, VkPhysicalDevice*);
+typedef void     (APIENTRY *PFN_vkGetPhysicalDeviceProperties)(VkPhysicalDevice, VkPhysicalDeviceProperties*);
+typedef void     (APIENTRY *PFN_vkGetPhysicalDeviceQueueFamilyProperties)(VkPhysicalDevice, uint32_t*, VkQueueFamilyProperties*);
+typedef VkResult (APIENTRY *PFN_vkCreateWin32SurfaceKHR)(VkInstance, const VkWin32SurfaceCreateInfoKHR*, const void*, VkSurfaceKHR*);
+typedef VkResult (APIENTRY *PFN_vkGetPhysicalDeviceSurfaceSupportKHR)(VkPhysicalDevice, uint32_t, VkSurfaceKHR, VkBool32*);
+typedef VkResult (APIENTRY *PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR)(VkPhysicalDevice, VkSurfaceKHR, VkSurfaceCapabilitiesKHR*);
+typedef VkResult (APIENTRY *PFN_vkCreateDevice)(VkPhysicalDevice, const VkDeviceCreateInfo*, const void*, VkDevice*);
+typedef void     (APIENTRY *PFN_vkGetDeviceQueue)(VkDevice, uint32_t, uint32_t, VkQueue*);
+typedef VkResult (APIENTRY *PFN_vkDeviceWaitIdle)(VkDevice);
+typedef VkResult (APIENTRY *PFN_vkCreateSwapchainKHR)(VkDevice, const VkSwapchainCreateInfoKHR*, const void*, VkSwapchainKHR*);
+typedef VkResult (APIENTRY *PFN_vkGetSwapchainImagesKHR)(VkDevice, VkSwapchainKHR, uint32_t*, VkImage*);
+typedef VkResult (APIENTRY *PFN_vkCreateCommandPool)(VkDevice, const VkCommandPoolCreateInfo*, const void*, VkCommandPool*);
+typedef VkResult (APIENTRY *PFN_vkAllocateCommandBuffers)(VkDevice, const VkCommandBufferAllocateInfo*, VkCommandBuffer*);
+typedef VkResult (APIENTRY *PFN_vkBeginCommandBuffer)(VkCommandBuffer, const VkCommandBufferBeginInfo*);
+typedef VkResult (APIENTRY *PFN_vkEndCommandBuffer)(VkCommandBuffer);
+typedef void     (APIENTRY *PFN_vkCmdPipelineBarrier)(VkCommandBuffer, VkFlags, VkFlags, VkFlags, uint32_t, const void*, uint32_t, const void*, uint32_t, const VkImageMemoryBarrier*);
+typedef void     (APIENTRY *PFN_vkCmdClearColorImage)(VkCommandBuffer, VkImage, uint32_t, const VkClearColorValue*, uint32_t, const VkImageSubresourceRange*);
+typedef VkResult (APIENTRY *PFN_vkCreateSemaphore)(VkDevice, const VkSemaphoreCreateInfo*, const void*, VkSemaphore*);
+typedef VkResult (APIENTRY *PFN_vkCreateFence)(VkDevice, const VkFenceCreateInfo*, const void*, VkFence*);
+typedef VkResult (APIENTRY *PFN_vkWaitForFences)(VkDevice, uint32_t, const VkFence*, VkBool32, uint64_t);
+typedef VkResult (APIENTRY *PFN_vkResetFences)(VkDevice, uint32_t, const VkFence*);
+typedef VkResult (APIENTRY *PFN_vkAcquireNextImageKHR)(VkDevice, VkSwapchainKHR, uint64_t, VkSemaphore, VkFence, uint32_t*);
+typedef VkResult (APIENTRY *PFN_vkQueueSubmit)(VkQueue, uint32_t, const VkSubmitInfo*, VkFence);
+typedef VkResult (APIENTRY *PFN_vkQueuePresentKHR)(VkQueue, const VkPresentInfoKHR*);
+
+static int g_running = 1, g_paused = 0;
+
+static LRESULT CALLBACK VkWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_DESTROY) { g_running = 0; PostQuitMessage(0); return 0; }
+    if (msg == WM_KEYDOWN) {
+        if (wp == VK_ESCAPE) { g_running = 0; PostQuitMessage(0); return 0; }
+        if (wp == VK_SPACE) g_paused = !g_paused;
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+#endif
+}
+
+def main() -> i32 {
+    local win_w: i32 = vk_win_w();
+    local win_h: i32 = vk_win_h();
+
+    embed {
+#if defined(_WIN32)
+        HMODULE vk = LoadLibraryA("vulkan-1.dll");
+        if (!vk) { MessageBoxA(NULL, "vulkan-1.dll not found", "UPL+ Vulkan", MB_ICONERROR); return 1; }
+        PFN_vkGetInstanceProcAddr gipa = (PFN_vkGetInstanceProcAddr)(uintptr_t)GetProcAddress(vk, "vkGetInstanceProcAddr");
+        if (!gipa) return 2;
+
+        #define LOAD_GLOBAL(fn) PFN_##fn p_##fn = (PFN_##fn)(uintptr_t)gipa(NULL, #fn); if (!p_##fn) return 3;
+        LOAD_GLOBAL(vkCreateInstance)
+
+        const char *exts[2] = { "VK_KHR_surface", "VK_KHR_win32_surface" };
+        VkApplicationInfo app = { VK_STRUCTURE_TYPE_APPLICATION_INFO, NULL, "UPL+ Vulkan Baremetal", 1, "UPL+ v3.4.0", 1, VK_API_VERSION_1_0 };
+        VkInstanceCreateInfo ici = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, NULL, 0, &app, 0, NULL, 2, exts };
+        VkInstance inst = NULL;
+        if (p_vkCreateInstance(&ici, NULL, &inst) != VK_SUCCESS) {
+            MessageBoxA(NULL, "vkCreateInstance failed", "UPL+ Vulkan", MB_ICONERROR);
+            return 4;
+        }
+
+        #define LOAD_INST(fn) PFN_##fn p_##fn = (PFN_##fn)(uintptr_t)gipa(inst, #fn); if (!p_##fn) return 5;
+        LOAD_INST(vkDestroyInstance)
+        LOAD_INST(vkEnumeratePhysicalDevices)
+        LOAD_INST(vkGetPhysicalDeviceProperties)
+        LOAD_INST(vkGetPhysicalDeviceQueueFamilyProperties)
+        LOAD_INST(vkCreateWin32SurfaceKHR)
+        LOAD_INST(vkGetPhysicalDeviceSurfaceSupportKHR)
+        LOAD_INST(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)
+        LOAD_INST(vkCreateDevice)
+        LOAD_INST(vkGetDeviceQueue)
+        LOAD_INST(vkDeviceWaitIdle)
+        LOAD_INST(vkCreateSwapchainKHR)
+        LOAD_INST(vkGetSwapchainImagesKHR)
+        LOAD_INST(vkCreateCommandPool)
+        LOAD_INST(vkAllocateCommandBuffers)
+        LOAD_INST(vkBeginCommandBuffer)
+        LOAD_INST(vkEndCommandBuffer)
+        LOAD_INST(vkCmdPipelineBarrier)
+        LOAD_INST(vkCmdClearColorImage)
+        LOAD_INST(vkCreateSemaphore)
+        LOAD_INST(vkCreateFence)
+        LOAD_INST(vkWaitForFences)
+        LOAD_INST(vkResetFences)
+        LOAD_INST(vkAcquireNextImageKHR)
+        LOAD_INST(vkQueueSubmit)
+        LOAD_INST(vkQueuePresentKHR)
+
+        uint32_t gpu_cnt = 1;
+        VkPhysicalDevice gpu = NULL;
+        if (p_vkEnumeratePhysicalDevices(inst, &gpu_cnt, &gpu) != VK_SUCCESS || !gpu) return 6;
+        VkPhysicalDeviceProperties props;
+        memset(&props, 0, sizeof(props));
+        p_vkGetPhysicalDeviceProperties(gpu, &props);
+
+        WNDCLASSA wc = {0};
+        wc.lpfnWndProc = VkWndProc; wc.hInstance = GetModuleHandleA(NULL);
+        wc.lpszClassName = "UplRawVulkan14"; wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+        RegisterClassA(&wc);
+        HWND hwnd = CreateWindowExA(WS_EX_TOPMOST, wc.lpszClassName,
+            "UPL+ v3.4.0 - RAW VULKAN (0 SDK / 0 HEADERS)",
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE, 120, 70, win_w, win_h, NULL, NULL, wc.hInstance, NULL);
+        if (!hwnd) return 7;
+        ShowWindow(hwnd, SW_SHOWNORMAL); UpdateWindow(hwnd); SetForegroundWindow(hwnd);
+        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+
+        VkWin32SurfaceCreateInfoKHR sci = { VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO, NULL, 0, wc.hInstance, hwnd };
+        VkSurfaceKHR surf = 0;
+        if (p_vkCreateWin32SurfaceKHR(inst, &sci, NULL, &surf) != VK_SUCCESS) return 8;
+
+        uint32_t qcnt = 0;
+        p_vkGetPhysicalDeviceQueueFamilyProperties(gpu, &qcnt, NULL);
+        VkQueueFamilyProperties qprops[16];
+        if (qcnt > 16) qcnt = 16;
+        p_vkGetPhysicalDeviceQueueFamilyProperties(gpu, &qcnt, qprops);
+        uint32_t qfam = 0;
+        for (uint32_t i = 0; i < qcnt; ++i) {
+            VkBool32 sup = 0;
+            p_vkGetPhysicalDeviceSurfaceSupportKHR(gpu, i, surf, &sup);
+            if ((qprops[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && sup) { qfam = i; break; }
+        }
+
+        float prio = 1.0f;
+        const char *dexts[1] = { "VK_KHR_swapchain" };
+        VkDeviceQueueCreateInfo dqci = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, NULL, 0, qfam, 1, &prio };
+        VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, NULL, 0, 1, &dqci, 0, NULL, 1, dexts, NULL };
+        VkDevice dev = NULL;
+        if (p_vkCreateDevice(gpu, &dci, NULL, &dev) != VK_SUCCESS) return 9;
+        VkQueue queue = NULL;
+        p_vkGetDeviceQueue(dev, qfam, 0, &queue);
+
+        VkSurfaceCapabilitiesKHR caps;
+        p_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(gpu, surf, &caps);
+        VkExtent2D ext = caps.currentExtent;
+        uint32_t img_cnt = caps.minImageCount + 1;
+        if (caps.maxImageCount > 0 && img_cnt > caps.maxImageCount) img_cnt = caps.maxImageCount;
+
+        VkSwapchainCreateInfoKHR swci = {
+            VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR, NULL, 0, surf, img_cnt,
+            VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR, ext, 1,
+            VK_IMAGE_USAGE_TRANSFER_DST | VK_IMAGE_USAGE_COLOR_ATTACH,
+            VK_SHARING_MODE_EXCLUSIVE, 0, NULL, caps.currentTransform,
+            VK_COMPOSITE_ALPHA_OPAQUE, VK_PRESENT_MODE_FIFO_KHR, 1, 0
+        };
+        VkSwapchainKHR swap = 0;
+        if (p_vkCreateSwapchainKHR(dev, &swci, NULL, &swap) != VK_SUCCESS) return 10;
+
+        uint32_t nimg = 8;
+        VkImage imgs[8];
+        p_vkGetSwapchainImagesKHR(dev, swap, &nimg, imgs);
+
+        VkCommandPoolCreateInfo cpci = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, NULL, VK_COMMAND_POOL_RESET_BIT, qfam };
+        VkCommandPool pool = NULL;
+        if (p_vkCreateCommandPool(dev, &cpci, NULL, &pool) != VK_SUCCESS) return 11;
+        VkCommandBufferAllocateInfo cbai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOC_INFO, NULL, pool, VK_COMMAND_BUFFER_PRIMARY, 1 };
+        VkCommandBuffer cmd = NULL;
+        if (p_vkAllocateCommandBuffers(dev, &cbai, &cmd) != VK_SUCCESS) return 12;
+
+        VkSemaphoreCreateInfo smci = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, NULL, 0 };
+        VkFenceCreateInfo fci = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, NULL, VK_FENCE_CREATE_SIGNALED_BIT };
+        VkSemaphore sem_avail = 0, sem_done = 0; VkFence fence = 0;
+        p_vkCreateSemaphore(dev, &smci, NULL, &sem_avail);
+        p_vkCreateSemaphore(dev, &smci, NULL, &sem_done);
+        p_vkCreateFence(dev, &fci, NULL, &fence);
+
+        VkImageSubresourceRange range = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        DWORD t0 = GetTickCount(), fps_t = t0, prev = t0;
+        float sim_t = 0.0f; int frames = 0; MSG msg;
+        uint32_t maj = (props.apiVersion >> 22) & 0x3FFU;
+        uint32_t min = (props.apiVersion >> 12) & 0x3FFU;
+
+        while (g_running) {
+            while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+            DWORD now = GetTickCount();
+            if (!g_paused) sim_t += (float)(now - prev) * 0.001f;
+            prev = now;
+
+            p_vkWaitForFences(dev, 1, &fence, 1, UINT64_MAX);
+            uint32_t idx = 0;
+            VkResult acq = p_vkAcquireNextImageKHR(dev, swap, UINT64_MAX, sem_avail, 0, &idx);
+            if (acq != VK_SUCCESS && acq != VK_SUBOPTIMAL_KHR) continue;
+            p_vkResetFences(dev, 1, &fence);
+
+            VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL, 0, NULL };
+            p_vkBeginCommandBuffer(cmd, &bi);
+
+            VkImageMemoryBarrier b1 = {
+                VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, NULL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+                VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST,
+                VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, imgs[idx], range
+            };
+            p_vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP, VK_PIPELINE_STAGE_TRANSFER, 0, 0, NULL, 0, NULL, 1, &b1);
+
+            VkClearColorValue cc;
+            cc.float32[0] = 0.5f + 0.45f * sinf(sim_t * 1.1f);
+            cc.float32[1] = 0.5f + 0.45f * sinf(sim_t * 1.1f + 2.094f);
+            cc.float32[2] = 0.5f + 0.45f * sinf(sim_t * 1.1f + 4.188f);
+            cc.float32[3] = 1.0f;
+            p_vkCmdClearColorImage(cmd, imgs[idx], VK_IMAGE_LAYOUT_TRANSFER_DST, &cc, 1, &range);
+
+            VkImageMemoryBarrier b2 = {
+                VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, NULL, VK_ACCESS_TRANSFER_WRITE_BIT, 0,
+                VK_IMAGE_LAYOUT_TRANSFER_DST, VK_IMAGE_LAYOUT_PRESENT_SRC,
+                VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, imgs[idx], range
+            };
+            p_vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER, VK_PIPELINE_STAGE_BOTTOM, 0, 0, NULL, 0, NULL, 1, &b2);
+            p_vkEndCommandBuffer(cmd);
+
+            VkFlags wait_stage = VK_PIPELINE_STAGE_TRANSFER;
+            VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO, NULL, 1, &sem_avail, &wait_stage, 1, &cmd, 1, &sem_done };
+            p_vkQueueSubmit(queue, 1, &si, fence);
+
+            VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, NULL, 1, &sem_done, 1, &swap, &idx, NULL };
+            p_vkQueuePresentKHR(queue, &pi);
+
+            frames++;
+            if (now - fps_t >= 500) {
+                float fps = (float)frames * 1000.0f / (float)(now - fps_t);
+                char title[256];
+                snprintf(title, sizeof(title),
+                    "UPL+ v3.4.0 - RAW VULKAN %u.%u | %s | %ux%u | %.1f FPS | 0 SDK / 0 HEADERS | SPACE=Pause ESC=Exit",
+                    maj, min, props.deviceName, ext.width, ext.height, fps);
+                SetWindowTextA(hwnd, title);
+                frames = 0; fps_t = now;
+            }
+        }
+        p_vkDeviceWaitIdle(dev);
+        p_vkDestroyInstance(inst, NULL);
+        FreeLibrary(vk);
+#endif
+    }
+    return 0;
+}
+

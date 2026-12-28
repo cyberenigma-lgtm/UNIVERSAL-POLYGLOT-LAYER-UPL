@@ -2,13 +2,17 @@
 
 # UPL+: Universal Polyglot Layer Plus
 
-**Deterministic systems programming language, multilingual UTF-8 compiler, and native ANSI C99 toolchain.**
+**The lightweight polyglot coexistence layer — 13 human languages, deterministic ANSI C99, native FFI, and `83.7 KB` WebAssembly.**
 
-**Author:** José Manuel Moreno (*Noxferion*) · **Version:** `3.0.0` (active hardening on `3.1-dev`)
+> *UPL+ was not created to force everything into English or replace your languages — it is the optimization layer that lets them all coexist and compile to the same clean C99/WASM binary.*
+
+**Author:** José Manuel Moreno (*Noxferion*) · **Version:** `3.3.0` (local `v3.4.0` release kit ready — not yet published)
+
+> **New in local `v3.4.0`:** [Release Notes (ES)](docs/RELEASE_NOTES_v3.4.0.md) · [Release Notes (EN)](docs/RELEASE_NOTES_v3.4.0.en.md) · [Games & GPU Showcase (ES)](docs/SHOWCASE_GAMES_v3.4.0.md) · [Games & GPU Showcase (EN)](docs/SHOWCASE_GAMES_v3.4.0.en.md) · [PDF Dossier (ES)](docs/UPL_v3.4.0_Technical_Dossier.pdf) · [PDF Dossier (EN)](docs/UPL_v3.4.0_Technical_Dossier.en.pdf)
 
 [![CI Native Tests](https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/actions/workflows/ci.yml)
-[![Interactive Playground](https://img.shields.io/badge/Playground-Live%20WASM%20(80%20KB)-0284c7.svg)](https://cyberenigma-lgtm.github.io/UNIVERSAL-POLYGLOT-LAYER-UPL/)
-[![Release: v3.0.0](https://img.shields.io/badge/Release-v3.0.0-blue.svg)](https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/releases/tag/v3.0.0)
+[![Interactive Playground](https://img.shields.io/badge/Playground-Live%20WASM%20(83.7%20KB)-0284c7.svg)](https://cyberenigma-lgtm.github.io/UNIVERSAL-POLYGLOT-LAYER-UPL/)
+[![Release: v3.3.0](https://img.shields.io/badge/Release-v3.3.0-blue.svg)](https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/releases/tag/v3.3.0)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![ASan/UBSan/LSan](https://img.shields.io/badge/Sanitizers-ASan%20%2B%20UBSan%20%2B%20LSan-brightgreen.svg)](.github/workflows/ci.yml)
 [![Verification Suite](https://img.shields.io/badge/Tests-8%2F8%20Suites%20PASS-brightgreen.svg)](docs/SUITE_DE_PRUEBAS.md)
@@ -84,8 +88,12 @@ Both compile via `uplc` straight to native C99 (`gcc -O2`) with `#line` source-l
 * **Source-Level Debugging (`#line`):** emits `#line <line> "<file.upl>"` directives for GDB/LLDB/VS Code debugging.
 * **Bidirectional C/C++ Interop (`--emit-header`):** generates clean `.h` headers with include guards and `extern "C"`.
 * **JSON-RPC 2.0 LSP Server (`tools/upl_lsp.c`):** `initialize`, `didOpen`, `didChange`, `completion`, `hover`, `publishDiagnostics`, `shutdown`, and `exit` with a `4 MB` `Content-Length` cap.
-* **VS Code / Antigravity Extension (`extensions/upl-vscode/upl-lang-3.0.0.vsix`):** zero-dependency LSP client with `uplc check`, `uplc run`, `--emit-header`, and `uplc new`.
-* **Standard Library (`modules/std/`):** **23 zero-dependency `.upl` modules** (`str`, `vec`, `dict`, `option`, `result`, `ring`, `slab`, `memory`, `io`, `fs`, `time`, `log`, `cli`, `threads`, `sync`, `channel`, `json`, `regex`, `http`, `net`, `crypto`, `math`, `tensor`), **26/26 SHA-256 certified** in `upl.lock`.
+* **VS Code / Antigravity Extension (`extensions/upl-vscode/upl-lang-3.3.0.vsix`):** zero-dependency LSP client with universal `var` alias, `var`/`varm`/`ffi` snippets, `uplc check`, `uplc run`, `--emit-header`, and `uplc new`.
+* **Standard Library (`modules/std/`):** zero-dependency `.upl` modules including `ffi`, `result`, `arena` (`v3.4-dev`, **64-byte hardware-aligned** via `_aligned_malloc` on Windows x64 and `posix_memalign` on Linux/macOS/Unix), `str`, `vec`, `dict`, `option`, `ring`, `slab`, `memory`, `io`, `fs`, `time`, `log`, `cli`, `threads`, `sync`, `channel`, `json`, `regex`, `http`, `net`, `crypto`, `math`, `tensor` (**26/26 SHA-256 certified** in `upl.lock`).
+* **Real-World Coexistence & Streaming Examples:**
+  * [`examples/coexistence_polyglot.upl`](examples/coexistence_polyglot.upl) — `ES + EN + FR + C99` sharing a single `std.arena` in one binary (`v3.4-dev`).
+  * [`examples/terrain_stream_400mb.upl`](examples/terrain_stream_400mb.upl) — fixed-window streaming quantization (`1,135.3 MiB/s`, `6.00 MiB` peak staging RAM).
+  * [`examples/bsd_explorer.upl`](examples/bsd_explorer.upl) — native systems explorer example.
 
 ---
 
