@@ -88,12 +88,46 @@ Both compile via `uplc` straight to native C99 (`gcc -O2`) with `#line` source-l
 * **Source-Level Debugging (`#line`):** emits `#line <line> "<file.upl>"` directives for GDB/LLDB/VS Code debugging.
 * **Bidirectional C/C++ Interop (`--emit-header`):** generates clean `.h` headers with include guards and `extern "C"`.
 * **JSON-RPC 2.0 LSP Server (`tools/upl_lsp.c`):** `initialize`, `didOpen`, `didChange`, `completion`, `hover`, `publishDiagnostics`, `shutdown`, and `exit` with a `4 MB` `Content-Length` cap.
-* **VS Code / Antigravity Extension (`extensions/upl-vscode/upl-lang-3.3.0.vsix`):** zero-dependency LSP client with universal `var` alias, `var`/`varm`/`ffi` snippets, `uplc check`, `uplc run`, `--emit-header`, and `uplc new`.
-* **Standard Library (`modules/std/`):** zero-dependency `.upl` modules including `ffi`, `result`, `arena` (`v3.4-dev`, **64-byte hardware-aligned** via `_aligned_malloc` on Windows x64 and `posix_memalign` on Linux/macOS/Unix), `str`, `vec`, `dict`, `option`, `ring`, `slab`, `memory`, `io`, `fs`, `time`, `log`, `cli`, `threads`, `sync`, `channel`, `json`, `regex`, `http`, `net`, `crypto`, `math`, `tensor` (**26/26 SHA-256 certified** in `upl.lock`).
+* **VS Code / Antigravity Extension (`extensions/upl-vscode/upl-lang-3.4.0.vsix`):** zero-dependency LSP client with universal `var` alias, `+17` programming-language aliases (`def`, `func`, `function`, `local`, `switch`, `package`, `require`, etc.), `uplc check`, `uplc run`, `--emit-header`, and `uplc new`.
+* **Standard Library (`modules/std/`):** zero-dependency `.upl` modules including `ffi`, `result`, `arena` (`v3.4.0`, **64-byte hardware-aligned** via `_aligned_malloc` on Windows x64 and `posix_memalign` on Linux/macOS/Unix), `str`, `vec`, `dict`, `option`, `ring`, `slab`, `memory`, `io`, `fs`, `time`, `log`, `cli`, `threads`, `sync`, `channel`, `json`, `regex`, `http`, `net`, `crypto`, `math`, `tensor` (**26/26 SHA-256 certified** in `upl.lock`).
+* **Stable C Runtime ABI (`compiler/runtime/upl_rt.{h,c}`):** `ABI v1` (`libupl_rt.a` `4,908 B` + `upl_rt.dll` `15,872 B`), host thread detection (`upl_rt_detect_threads`), `upl_rt_safe_thread_budget`, 3-way verified triad (`t2/t6/t8` with `FAIL_CLOSED` + opt-in `HONEYPOT`), and `UplPluginDescriptor` contract.
 * **Real-World Coexistence & Streaming Examples:**
-  * [`examples/coexistence_polyglot.upl`](examples/coexistence_polyglot.upl) — `ES + EN + FR + C99` sharing a single `std.arena` in one binary (`v3.4-dev`).
-  * [`examples/terrain_stream_400mb.upl`](examples/terrain_stream_400mb.upl) — fixed-window streaming quantization (`1,135.3 MiB/s`, `6.00 MiB` peak staging RAM).
+  * [`examples/coexistence_polyglot.upl`](examples/coexistence_polyglot.upl) — `ES + EN + FR + C99` sharing a single `std.arena` in one binary.
+  * [`examples/terrain_stream_400mb.upl`](examples/terrain_stream_400mb.upl) — fixed-window streaming quantization (`1,450.5 MB/s`, `6.00 MB` peak staging RAM vs `762.94 MB` double copy).
   * [`examples/bsd_explorer.upl`](examples/bsd_explorer.upl) — native systems explorer example.
+
+---
+
+## `v3.4.0` Quantitative Leap & Zero-Dependency 3D/GPU Showcase
+
+<p align="center">
+  <img src="docs/release_v3.4.0/upl_v340_benchmarks.svg" alt="UPL+ v3.4.0 Benchmarks" width="100%"/>
+</p>
+
+| Metric | `v3.3.0` | `v3.4.0` | Gain |
+| :--- | :--- | :--- | :--- |
+| Alloc + reset (`1M` × 64 B) | `62.00 ms` (`calloc/free`) | **`9.00 ms` (`upl_rt_arena`)** | **`6.89×` faster** (`111.1 M ops/s`) |
+| Multi-arena scaling (16 threads) | — | **`255.4 M ops/s` (zero-lock)** | **`align_err = 0`** |
+| 400 MB streaming peak RAM | `762.94 MB` | **`6.00 MB` (`1,450.5 MB/s`)** | **`127×` less RAM** |
+| Triad `t2/t6/t8` stress (`×2 → ×75`) | — | **`19.7M` cycles · `1.97M` flips blocked** | **`128 B` flat peak** |
+| Strict C99 audit | — | **`-Wall -Wextra -Wpedantic -Wshadow -Werror`** | **`0` warnings · `23/23` PASS** |
+
+*(Reproduce locally in 1 command: `powershell -File benchmarks/repro_v340.ps1`.)*
+
+### Live Screenshots — Zero SDKs, Zero External Assets (`Intel(R) Graphics`)
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/release_v3.4.0/screenshots/15_upl_3dsmax_studio_quad.jpg" alt="UPL+ 3ds Max Studio Pro"/><br/><b>UPL+ 3ds Max Studio Pro</b> — <code>64.0 KB</code> · <b>833.3 FPS</b> (4 viewports + UI + RGB gizmo)</td>
+<td width="50%" align="center"><img src="docs/release_v3.4.0/screenshots/13_neon_drift_nos_316kmh.jpg" alt="Neon Drift v6 Speed"/><br/><b>Neon Drift v6 Speed</b> — <code>72.5 KB</code> · <b>275.8 FPS</b> (NFS-style NOS + GLSL HUD)</td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/release_v3.4.0/screenshots/11_aetheria_mmo_v6_ogre.jpg" alt="Aetheria MMO v6 Ogre"/><br/><b>Aetheria MMO v6</b> — <code>77.5 KB</code> · <b>52.1–78.8 FPS</b> (SDF ogre + lake reflections)</td>
+<td width="50%" align="center"><img src="docs/release_v3.4.0/screenshots/08_doom_3d_gpu_glsl.jpg" alt="Doom 3D GPU GLSL"/><br/><b>Doom 3D GPU GLSL</b> — <code>54.5 KB</code> · <b>1,830.0 FPS</b> (pure GLSL raycaster)</td>
+</tr>
+</table>
+
+👉 See all **15 clean screenshots & build commands**: [English](docs/SHOWCASE_GAMES_v3.4.0.en.md) · [Español](docs/SHOWCASE_GAMES_v3.4.0.md)
 
 ---
 
@@ -157,7 +191,7 @@ upl_pm verify: 26/26 modulos SHA-256 certificados
 | **2D Graphics & Low-Level Engines** | **Ready & tested** | `NEURO-GFX`, `DVTRGA`, `Neuro-OS-Desktop`, `NeuroMeter` |
 | **Operating Systems / Bare-Metal** | **Ready & tested** | `NeuroOS-Pure-UPL` (`41/41` modules with `--freestanding`) |
 | **Financial & Legacy Software** | **Ready & tested** | Exact `comp3` (BCD) decimal arithmetic & COBOL/SQL/Pascal ingestion |
-| **Complex 3D / AAA Games** | **Via `embed "c"` / FFI** | Requires linking SDL, Raylib, OpenGL, or Vulkan |
+| **Complex 3D / Raw GPU / Editors** | **Ready & tested** | OpenGL 3.3 Core & Vulkan 1.4 bare-metal (`0 SDK`): **3ds Max Studio Pro** (`833.3 FPS`), **Neon Drift v6** (`275.8 FPS`), **Aetheria MMO v6**, **Doom 3D GPU** (`1,830.0 FPS`) |
 | **Generics / `?` / Native TLS** | **Roadmap (`v3.1+`)** | `vec<T>` monomorphization, `wasm32` target, `std/tls` |
 
 ---
