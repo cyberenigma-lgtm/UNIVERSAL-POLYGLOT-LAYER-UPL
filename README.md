@@ -10,9 +10,12 @@
 
 > *UPL+ was not created to force everything into English or replace your languages — it is the optimization layer that lets them all coexist and compile to the same clean C99/WASM binary.*
 
-**Author:** José Manuel Moreno (*Noxferion*) · **Version:** `3.4.0` (published — active work on `v3.5-beta`)
+**Author:** José Manuel Moreno (*Noxferion*) · **Version:** `3.4.0` (stable) · **`3.5.0-beta.1`** (new beta tag)
 
-> **New in `v3.4.0`:** [Release Notes (ES)](docs/RELEASE_NOTES_v3.4.0.md) · [Release Notes (EN)](docs/RELEASE_NOTES_v3.4.0.en.md) · [Games & GPU Showcase (ES)](docs/SHOWCASE_GAMES_v3.4.0.md) · [Games & GPU Showcase (EN)](docs/SHOWCASE_GAMES_v3.4.0.en.md) · [PDF Dossier (ES)](docs/UPL_v3.4.0_Technical_Dossier.pdf) · [PDF Dossier (EN)](docs/UPL_v3.4.0_Technical_Dossier.en.pdf)
+> **New in `v3.5.0-beta.1` (Beta):** One shared AST → **4 direct native targets** without GCC/LLVM/Emscripten (**Windows `PE32+` `1–3 KB`**, **Linux `ELF64` `161–604 B` `0F 05`**, **WebAssembly `40–259 B`**, **Bare-Metal `.bin` `31–158 B`**), **10-language canonical core** + structured **Pascal** frontend (`33/33` bit-for-bit identical `.text`), **2 OpenGL GPU games** (`~72–75 KB` each), **5-page Release Wiki**, and **`980/980` verified tests** (`0` warnings).  
+> [Release Notes (`v3.5.0-beta.1`)](docs/beta/RELEASE_NOTES_v3.5.0-beta.1.md) · [Release Wiki](wiki/v3.5.0-beta.1/Home.md) · [Launch Article (EN)](docs/beta/LAUNCH_ARTICLE.en.md) · [Artículo (ES)](docs/beta/LAUNCH_ARTICLE.md) · [Games Showcase](games/README.md) · [`std_ext/`](std_ext/README.md) · [`i18n_10/`](i18n_10/README.md) · [`SHA256SUMS.txt`](SHA256SUMS.txt)
+
+> **Stable `v3.4.0`:** [Release Notes (ES)](docs/RELEASE_NOTES_v3.4.0.md) · [Release Notes (EN)](docs/RELEASE_NOTES_v3.4.0.en.md) · [Games & GPU Showcase (ES)](docs/SHOWCASE_GAMES_v3.4.0.md) · [Games & GPU Showcase (EN)](docs/SHOWCASE_GAMES_v3.4.0.en.md) · [PDF Dossier (ES)](docs/UPL_v3.4.0_Technical_Dossier.pdf) · [PDF Dossier (EN)](docs/UPL_v3.4.0_Technical_Dossier.en.pdf)
 
 [![CI Native Tests](https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cyberenigma-lgtm/UNIVERSAL-POLYGLOT-LAYER-UPL/actions/workflows/ci.yml)
 [![Interactive Playground](https://img.shields.io/badge/Playground-Live%20WASM%20(83.7%20KB)-0284c7.svg)](https://cyberenigma-lgtm.github.io/UNIVERSAL-POLYGLOT-LAYER-UPL/)
