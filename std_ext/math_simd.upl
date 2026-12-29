@@ -1,0 +1,157 @@
+// ============================================================================
+// LAB PRIVADO — UPL+ MATH SIMD / FAST F32 + PCG32 + HALTON (0 embed, 0 libm)
+// ============================================================================
+// Fase A+ del Plan Maestro:
+//   - fast_sin_f32 / fast_cos_f32 (polinomio minimax / Estrin)
+//   - fast_sqrt_f32 / fast_rsqrt_f32 (Newton-Raphson f32)
+//   - fast_atan2_f32 (aproximacion racional)
+//   - PCG32 (O'Neill): RNG rapido, determinista y de alta calidad estadistica
+//   - Halton (van der Corput base 2 y 3): baja discrepancia para converger
+//     en menos SPP que el ruido blanco puro!
+// ============================================================================
+
+module math_simd;
+
+pub fn fabs_f32(x: f32) -> f32 {
+    if x < 0.0 { return -x; }
+    return x;
+}
+
+pub fn fmin_f32(a: f32, b: f32) -> f32 {
+    if a < b { return a; }
+    return b;
+}
+
+pub fn fmax_f32(a: f32, b: f32) -> f32 {
+    if a > b { return a; }
+    return b;
+}
+
+pub fn clamp_f32(x: f32, lo: f32, hi: f32) -> f32 {
+    if x < lo { return lo; }
+    if x > hi { return hi; }
+    return x;
+}
+
+// Newton-Raphson sqrt en f32 (0 bit-hacks inseguros, vectorizable en C99)
+pub fn fast_sqrt_f32(x: f32) -> f32 {
+    if x <= 0.0 { return 0.0; }
+    let mut v: f32 = x;
+    let mut scale: f32 = 1.0;
+    while v > 4.0 { v = v * 0.25; scale = scale * 2.0; }
+    while v < 0.25 { v = v * 4.0; scale = scale * 0.5; }
+    let mut g: f32 = 0.5 * (v + 1.0);
+    g = 0.5 * (g + v / g);
+    g = 0.5 * (g + v / g);
+    g = 0.5 * (g + v / g);
+    g = 0.5 * (g + v / g);
+    return g * scale;
+}
+
+pub fn fast_rsqrt_f32(x: f32) -> f32 {
+    if x <= 0.0 { return 0.0; }
+    return 1.0 / fast_sqrt_f32(x);
+}
+
+// Minimax sin(x) en [-PI, PI] evaluado con esquema Estrin
+pub fn fast_sin_f32(x_in: f32) -> f32 {
+    let pi: f32 = 3.14159265;
+    let tau: f32 = 6.28318530;
+    let mut x: f32 = x_in;
+    while x > pi { x = x - tau; }
+    while x < -pi { x = x + tau; }
+    // Fold a [-PI/2, PI/2] para maxima precision minimax
+    let half_pi: f32 = 1.57079632;
+    if x > half_pi { x = pi - x; }
+    else if x < -half_pi { x = -pi - x; }
+
+    let x2: f32 = x * x;
+    let x4: f32 = x2 * x2;
+    // Coeficientes minimax aproximados para sin(x) / x en [-pi/2, pi/2]
+    let c0: f32 = 1.0;
+    let c1: f32 = -0.16666657;
+    let c2: f32 = 0.00833302;
+    let c3: f32 = -0.00019807;
+    let c4: f32 = 0.00000260;
+    let p: f32 = (c0 + c1 * x2) + x4 * ((c2 + c3 * x2) + c4 * x4);
+    return x * p;
+}
+
+pub fn fast_cos_f32(x_in: f32) -> f32 {
+    return fast_sin_f32(x_in + 1.57079632);
+}
+
+pub fn fast_atan2_f32(y: f32, x: f32) -> f32 {
+    let ax: f32 = fabs_f32(x);
+    let ay: f32 = fabs_f32(y);
+    let mn: f32 = fmin_f32(ax, ay);
+    let mx: f32 = fmax_f32(ax, ay);
+    if mx <= 0.0000001 { return 0.0; }
+    let a: f32 = mn / mx;
+    let s: f32 = a * a;
+    let mut r: f32 = ((-0.04649647 * s + 0.15931422) * s - 0.32762276) * s * a + a;
+    if ay > ax { r = 1.57079632 - r; }
+    if x < 0.0 { r = 3.14159265 - r; }
+    if y < 0.0 { r = -r; }
+    return r;
+}
+
+// ============================================================================
+// PCG32 (Melissa O'Neill) — RNG determinista, rapido y sin patrones
+// ============================================================================
+
+struct Pcg32 {
+    state: u64,
+    inc: u64
+}
+
+pub fn pcg32_next(rng: *Pcg32) -> u32 {
+    let old: u64 = rng.state;
+    rng.state = old * 6364136223846793005 + (rng.inc | 1);
+    let xorshifted: u32 = (((old >> 18) ^ old) >> 27) as u32;
+    let rot: u32 = (old >> 59) as u32;
+    return (xorshifted >> rot) | (xorshifted << ((-rot) & 31));
+}
+
+pub fn pcg32_seed(rng: *Pcg32, init_state: u64, init_seq: u64) -> void {
+    rng.state = 0;
+    rng.inc = (init_seq << 1) | 1;
+    let _d1: u32 = pcg32_next(rng);
+    rng.state = rng.state + init_state;
+    let _d2: u32 = pcg32_next(rng);
+}
+
+pub fn pcg32_f32(rng: *Pcg32) -> f32 {
+    let v: u32 = pcg32_next(rng) >> 8;
+    return (v as f32) * (1.0 / 16777216.0);
+}
+
+// ============================================================================
+// Baja Discrepancia: Halton (van der Corput en base 2 y base 3)
+// ============================================================================
+
+pub fn halton_base2(idx_in: u32) -> f32 {
+    let mut n: u32 = idx_in;
+    let mut f: f32 = 0.5;
+    let mut r: f32 = 0.0;
+    while n > 0 {
+        if (n & 1) == 1 { r = r + f; }
+        n = n >> 1;
+        f = f * 0.5;
+    }
+    return r;
+}
+
+pub fn halton_base3(idx_in: u32) -> f32 {
+    let mut n: u32 = idx_in;
+    let mut f: f32 = 1.0 / 3.0;
+    let mut r: f32 = 0.0;
+    while n > 0 {
+        let d: u32 = n % 3;
+        r = r + (d as f32) * f;
+        n = n / 3;
+        f = f * (1.0 / 3.0);
+    }
+    return r;
+}
+

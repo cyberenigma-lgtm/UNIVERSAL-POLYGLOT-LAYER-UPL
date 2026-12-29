@@ -1,0 +1,48 @@
+// ============================================================================
+// LAB PRIVADO — UPL+ HIGH-RESOLUTION WALL-CLOCK TIMER (std_ext/time_hr.upl)
+// ============================================================================
+// Windows: QueryPerformanceCounter (resolucion ~100 ns)
+// Linux/POSIX: clock_gettime(CLOCK_MONOTONIC)
+// ============================================================================
+
+module time_hr;
+
+embed {
+#if defined(_WIN32)
+#include <windows.h>
+static LARGE_INTEGER __upl_thr_qpf;
+static double __upl_thr_now_sec(void) {
+    LARGE_INTEGER now;
+    if (__upl_thr_qpf.QuadPart == 0) QueryPerformanceFrequency(&__upl_thr_qpf);
+    QueryPerformanceCounter(&now);
+    return (double)now.QuadPart / (double)__upl_thr_qpf.QuadPart;
+}
+#else
+#include <time.h>
+static double __upl_thr_now_sec(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+#endif
+}
+
+pub fn time_now_sec() -> f64 {
+    return __upl_thr_now_sec();
+}
+
+pub fn time_elapsed_sec(t_start: f64) -> f64 {
+    let dt: f64 = __upl_thr_now_sec() - t_start;
+    if dt < 0.000001 { return 0.000001; }
+    return dt;
+}
+
+pub fn time_elapsed_ms(t_start: f64) -> f64 {
+    return time_elapsed_sec(t_start) * 1000.0;
+}
+
+pub fn calc_mrays_per_sec(total_rays: f64, dt_sec: f64) -> f64 {
+    if dt_sec <= 0.000001 { return 0.0; }
+    return (total_rays / dt_sec) / 1000000.0;
+}
+

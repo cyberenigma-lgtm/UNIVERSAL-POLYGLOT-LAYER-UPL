@@ -1,0 +1,3 @@
+modul m;
+importieren "helper.upl";
+oeffentlich funktion main() -> i32 { lass ok: bool = wahr; wenn ok == wahr { zurueck add22(20); } zurueck 0; }

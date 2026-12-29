@@ -1,0 +1,52 @@
+// ============================================================================
+// LAB PRIVADO / STAGE 2 — HASHING PURO EN UPL+ (0% embed, 0 dependencias)
+// ============================================================================
+// Implementa en UPL+ 100% puro:
+//   - FNV-1a 32-bit (streaming: init / update_byte / final)
+//   - FNV-1a 64-bit (streaming: init / update_byte / final)
+//   - IEEE 802.3 CRC32 (polinomio reflejado 0xEDB88320, streaming)
+// Vector estandar IEEE: CRC32("123456789") == 0xCBF43926
+// ============================================================================
+
+module hash_pure;
+
+pub fn fnv1a32_init() -> u32 {
+    return 2166136261;
+}
+
+pub fn fnv1a32_update_byte(h: u32, b: u32) -> u32 {
+    let x: u32 = h ^ (b & 255);
+    return x * 16777619;
+}
+
+pub fn fnv1a64_init() -> u64 {
+    return 14695981039346656037;
+}
+
+pub fn fnv1a64_update_byte(h: u64, b: u64) -> u64 {
+    let x: u64 = h ^ (b & 255);
+    return x * 1099511628211;
+}
+
+pub fn crc32_init() -> u32 {
+    return 4294967295;
+}
+
+pub fn crc32_update_byte(crc_in: u32, b: u32) -> u32 {
+    let mut c: u32 = crc_in ^ (b & 255);
+    let mut k: i32 = 0;
+    while k < 8 {
+        if (c & 1) != 0 {
+            c = (c >> 1) ^ 3988292384; // 0xEDB88320
+        } else {
+            c = c >> 1;
+        }
+        k = k + 1;
+    }
+    return c;
+}
+
+pub fn crc32_final(crc: u32) -> u32 {
+    return crc ^ 4294967295;
+}
+

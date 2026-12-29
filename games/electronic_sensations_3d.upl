@@ -1,0 +1,1087 @@
+// ============================================================================
+// ELECTRONIC SENSATIONS - 3D GPU EDITION (OpenGL Hardware Acceleration in UPL+)
+// ============================================================================
+// Real hardware-accelerated 3D anti-gravity racer (~85 KB native .exe):
+//   - Dynamic opengl32.dll + winmm.dll (zero external engines, zero extra DLLs)
+//   - Full 1280x720 / resizable 1080p+ smooth GPU 3D rendering with fog,
+//     specular metallic lighting, additive plasma glow, 3D sparks & camera roll
+//   - Continuous 3D elevated viaduct track with banked walls, neon rails,
+//     support pillars, overhead arches, jump ramps & checkered start/finish
+//   - 6 detailed 3D faceted anti-gravity craft (player + 5 AI rivals)
+//   - Animated intro ("JUGAR") -> 3D rotating ship selector -> Race
+//   - Exterior & Cockpit camera (C / V), jump ramps, collisions, Beat Sync (SPACE)
+//   - Original OST: "Electronic Sensations" (11 master WAV tracks, read-only)
+//   - Persistent local Top-10 leaderboard (scores.dat) signed with hash_pure.upl
+// ============================================================================
+
+module electronic_racer_gl;
+
+import "std_ext/hash_pure.upl";
+
+embed {
+#include <windows.h>
+#include <mmsystem.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <math.h>
+
+extern uint32_t crc32_init(void);
+extern uint32_t crc32_update_byte(uint32_t c, uint32_t b);
+extern uint32_t crc32_final(uint32_t c);
+
+/* ---- Minimal OpenGL types & dynamic imports (zero -lopengl32 needed!) ---- */
+typedef unsigned int   GLenum;
+typedef unsigned int   GLbitfield;
+typedef unsigned char  GLboolean;
+typedef int            GLint;
+typedef int            GLsizei;
+typedef float          GLfloat;
+typedef double         GLdouble;
+typedef unsigned int   GLuint;
+
+#define GL_DEPTH_TEST        0x0B71
+#define GL_BLEND             0x0BE2
+#define GL_FOG               0x0B60
+#define GL_FOG_MODE          0x0B65
+#define GL_FOG_COLOR         0x0B66
+#define GL_FOG_START         0x0B63
+#define GL_FOG_END           0x0B64
+#define GL_EXP2              0x0801
+#define GL_LINEAR            0x2601
+#define GL_FOG_DENSITY       0x0B62
+#define GL_LIGHTING          0x0B50
+#define GL_LIGHT0            0x4000
+#define GL_COLOR_MATERIAL    0x0B57
+#define GL_NORMALIZE         0x0BA1
+#define GL_POSITION          0x1203
+#define GL_DIFFUSE           0x1201
+#define GL_SPECULAR          0x1202
+#define GL_AMBIENT           0x1200
+#define GL_SHININESS         0x1601
+#define GL_FRONT_AND_BACK    0x0408
+#define GL_SRC_ALPHA         0x0302
+#define GL_ONE_MINUS_SRC_ALPHA 0x0303
+#define GL_ONE               0x0001
+#define GL_PROJECTION        0x1701
+#define GL_MODELVIEW         0x1700
+#define GL_COLOR_BUFFER_BIT  0x00004000
+#define GL_DEPTH_BUFFER_BIT  0x00000100
+#define GL_TRIANGLES         0x0004
+#define GL_TRIANGLE_STRIP    0x0005
+#define GL_QUADS             0x0007
+#define GL_LINES             0x0001
+#define GL_LINE_STRIP        0x0003
+#define GL_SMOOTH            0x1D01
+#define GL_CULL_FACE         0x0B44
+#define GL_DEPTH_WRITEMASK   0x0B72
+
+static HGLRC (WINAPI *p_wglCreateContext)(HDC);
+static BOOL  (WINAPI *p_wglMakeCurrent)(HDC, HGLRC);
+static BOOL  (WINAPI *p_wglDeleteContext)(HGLRC);
+static void  (WINAPI *p_glViewport)(GLint, GLint, GLsizei, GLsizei);
+static void  (WINAPI *p_glClearColor)(GLfloat, GLfloat, GLfloat, GLfloat);
+static void  (WINAPI *p_glClear)(GLbitfield);
+static void  (WINAPI *p_glEnable)(GLenum);
+static void  (WINAPI *p_glDisable)(GLenum);
+static void  (WINAPI *p_glDepthMask)(GLboolean);
+static void  (WINAPI *p_glBlendFunc)(GLenum, GLenum);
+static void  (WINAPI *p_glShadeModel)(GLenum);
+static void  (WINAPI *p_glMatrixMode)(GLenum);
+static void  (WINAPI *p_glLoadIdentity)(void);
+static void  (WINAPI *p_glPushMatrix)(void);
+static void  (WINAPI *p_glPopMatrix)(void);
+static void  (WINAPI *p_glTranslatef)(GLfloat, GLfloat, GLfloat);
+static void  (WINAPI *p_glRotatef)(GLfloat, GLfloat, GLfloat, GLfloat);
+static void  (WINAPI *p_glScalef)(GLfloat, GLfloat, GLfloat);
+static void  (WINAPI *p_glFrustum)(GLdouble, GLdouble, GLdouble, GLdouble, GLdouble, GLdouble);
+static void  (WINAPI *p_glOrtho)(GLdouble, GLdouble, GLdouble, GLdouble, GLdouble, GLdouble);
+static void  (WINAPI *p_glBegin)(GLenum);
+static void  (WINAPI *p_glEnd)(void);
+static void  (WINAPI *p_glVertex3f)(GLfloat, GLfloat, GLfloat);
+static void  (WINAPI *p_glVertex2f)(GLfloat, GLfloat);
+static void  (WINAPI *p_glNormal3f)(GLfloat, GLfloat, GLfloat);
+static void  (WINAPI *p_glColor3f)(GLfloat, GLfloat, GLfloat);
+static void  (WINAPI *p_glColor4f)(GLfloat, GLfloat, GLfloat, GLfloat);
+static void  (WINAPI *p_glLineWidth)(GLfloat);
+static void  (WINAPI *p_glFogi)(GLenum, GLint);
+static void  (WINAPI *p_glFogf)(GLenum, GLfloat);
+static void  (WINAPI *p_glFogfv)(GLenum, const GLfloat*);
+static void  (WINAPI *p_glLightfv)(GLenum, GLenum, const GLfloat*);
+static void  (WINAPI *p_glMaterialf)(GLenum, GLenum, GLfloat);
+static void  (WINAPI *p_glMaterialfv)(GLenum, GLenum, const GLfloat*);
+static void  (WINAPI *p_glRasterPos2f)(GLfloat, GLfloat);
+static void  (WINAPI *p_glCallLists)(GLsizei, GLenum, const void*);
+static void  (WINAPI *p_glListBase)(GLuint);
+static GLuint (WINAPI *p_glGenLists)(GLsizei);
+static void  (WINAPI *p_glDeleteLists)(GLuint, GLsizei);
+static BOOL  (WINAPI *p_wglUseFontBitmapsA)(HDC, DWORD, DWORD, DWORD);
+
+#define GL_UNSIGNED_BYTE 0x1401
+
+static int gl_load_all(void) {
+    HMODULE m = LoadLibraryA("opengl32.dll");
+    if (!m) return 0;
+    #define GL_GET(name) p_##name = (void*)GetProcAddress(m, #name); if (!p_##name) return 0;
+    GL_GET(wglCreateContext); GL_GET(wglMakeCurrent); GL_GET(wglDeleteContext);
+    GL_GET(wglUseFontBitmapsA);
+    GL_GET(glViewport); GL_GET(glClearColor); GL_GET(glClear);
+    GL_GET(glEnable); GL_GET(glDisable); GL_GET(glDepthMask); GL_GET(glBlendFunc);
+    GL_GET(glShadeModel); GL_GET(glMatrixMode); GL_GET(glLoadIdentity);
+    GL_GET(glPushMatrix); GL_GET(glPopMatrix);
+    GL_GET(glTranslatef); GL_GET(glRotatef); GL_GET(glScalef);
+    GL_GET(glFrustum); GL_GET(glOrtho);
+    GL_GET(glBegin); GL_GET(glEnd);
+    GL_GET(glVertex3f); GL_GET(glVertex2f); GL_GET(glNormal3f);
+    GL_GET(glColor3f); GL_GET(glColor4f); GL_GET(glLineWidth);
+    GL_GET(glFogi); GL_GET(glFogf); GL_GET(glFogfv);
+    GL_GET(glLightfv); GL_GET(glMaterialf); GL_GET(glMaterialfv);
+    GL_GET(glRasterPos2f); GL_GET(glCallLists); GL_GET(glListBase);
+    GL_GET(glGenLists); GL_GET(glDeleteLists);
+    #undef GL_GET
+    return 1;
+}
+
+/* ---- Audio via WinMM dinamico ---- */
+typedef BOOL (WINAPI *PlaySoundAFn)(LPCSTR, HMODULE, DWORD);
+static PlaySoundAFn g_play_sound = NULL;
+static const char *g_album_dir = "assets\\";
+#define NUM_TRACKS 11
+static const char *g_track_files[NUM_TRACKS] = {
+    "Beyond the Gravity.wav", "Midnight Pulse.wav", "Starlight Horizon.wav",
+    "Velvet Nebula.wav", "Crystal Skies.wav", "Kingdom of Light.wav",
+    "Fading into Dawn.wav", "AERIS REMEMBER.wav", "WINGS OF TOMORROW.wav",
+    "Essence of the Sky.wav", "Essence of the Skyline (Remastered).wav"
+};
+static const char *g_track_names[NUM_TRACKS] = {
+    "BEYOND THE GRAVITY", "MIDNIGHT PULSE", "STARLIGHT HORIZON",
+    "VELVET NEBULA", "CRYSTAL SKIES", "KINGDOM OF LIGHT",
+    "FADING INTO DAWN", "AERIS REMEMBER", "WINGS OF TOMORROW",
+    "ESSENCE OF THE SKY", "ESSENCE OF THE SKYLINE"
+};
+static void audio_init(void) {
+    HMODULE m = LoadLibraryA("winmm.dll");
+    if (m) g_play_sound = (PlaySoundAFn)GetProcAddress(m, "PlaySoundA");
+}
+static void audio_play(int idx) {
+    if (!g_play_sound) return;
+    char path[512];
+    snprintf(path, sizeof(path), "%s%s", g_album_dir, g_track_files[idx]);
+    g_play_sound(NULL, NULL, 0);
+    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return; /* silent fallback */
+    g_play_sound(path, NULL, SND_FILENAME | SND_ASYNC | SND_LOOP | SND_NODEFAULT);
+}
+
+/* ---- Puntuaciones persistentes firmadas con hash_pure.upl (CRC32) ---- */
+#define MAX_SCORES 10
+typedef struct { char pilot[16]; uint32_t time_ms, max_kmh, track_id; } ScoreEntry;
+typedef struct { uint32_t magic, count; ScoreEntry entries[MAX_SCORES]; uint32_t crc; } ScoreFile;
+static ScoreFile g_scores;
+
+static uint32_t calc_score_crc(const ScoreFile *sf) {
+    const uint8_t *p = (const uint8_t*)sf;
+    size_t len = (size_t)((const uint8_t*)&sf->crc - p);
+    uint32_t c = crc32_init();
+    for (size_t i = 0; i < len; ++i) c = crc32_update_byte(c, (uint32_t)p[i]);
+    return crc32_final(c);
+}
+static void scores_load(void) {
+    memset(&g_scores, 0, sizeof(g_scores));
+    g_scores.magic = 0x55504C53u;
+    FILE *f = fopen("scores.dat", "rb");
+    if (!f) return;
+    ScoreFile tmp;
+    if (fread(&tmp, 1, sizeof(tmp), f) == sizeof(tmp)) {
+        if (tmp.magic == 0x55504C53u && tmp.count <= MAX_SCORES && tmp.crc == calc_score_crc(&tmp))
+            g_scores = tmp;
+    }
+    fclose(f);
+}
+static void scores_save(uint32_t time_ms, uint32_t max_kmh, uint32_t track_id) {
+    ScoreEntry ne; memset(&ne, 0, sizeof(ne));
+    strncpy(ne.pilot, "NOXFERION", 15);
+    ne.time_ms = time_ms; ne.max_kmh = max_kmh; ne.track_id = track_id;
+    int pos = (int)g_scores.count;
+    for (uint32_t i = 0; i < g_scores.count; ++i)
+        if (time_ms < g_scores.entries[i].time_ms) { pos = (int)i; break; }
+    if (pos < MAX_SCORES) {
+        if (g_scores.count < MAX_SCORES) g_scores.count++;
+        for (int i = (int)g_scores.count - 1; i > pos; --i) g_scores.entries[i] = g_scores.entries[i - 1];
+        g_scores.entries[pos] = ne;
+    }
+    g_scores.crc = calc_score_crc(&g_scores);
+    FILE *f = fopen("scores.dat", "wb");
+    if (f) { fwrite(&g_scores, 1, sizeof(g_scores), f); fclose(f); }
+}
+
+/* ---- Naves, pistas y estado ---- */
+#define STATE_INTRO  0
+#define STATE_SELECT 1
+#define STATE_RACE   2
+#define NUM_SEGS     480
+#define TOTAL_LAPS   3
+#define NUM_RIVALS   5
+#define MAX_SPARKS   96
+
+typedef struct {
+    const char *name, *role;
+    float max_speed, accel, steer_mul, boost_mul;
+    float br, bg, bb; /* body color */
+    float er, eg, eb; /* neon trim */
+    int stat_spd, stat_trn, stat_bst;
+} ShipDef;
+
+static const ShipDef g_ships[3] = {
+    { "AERO-CYAN",   "BALANCED",  24.5f, 15.0f, 1.55f, 1.22f, 0.14f,0.62f,0.95f,  0.00f,0.98f,1.00f, 88,85,90 },
+    { "VALKYR-ROSE", "AGILE",     23.5f, 16.8f, 1.92f, 1.18f, 0.85f,0.16f,0.68f,  1.00f,0.35f,0.92f, 82,98,88 },
+    { "TITAN-GOLD",  "INTERCEPT", 27.5f, 14.2f, 1.35f, 1.36f, 0.92f,0.68f,0.12f,  1.00f,0.95f,0.35f, 98,76,96 }
+};
+
+typedef struct { float z, x, base_spd, phase, br, bg, bb, tr, tg, tb; } Rival;
+static Rival g_rivals[NUM_RIVALS];
+
+typedef struct { float curve, y; int boost, arch, jump; } TrackSeg;
+static TrackSeg g_segs[NUM_SEGS];
+
+typedef struct { float x, y, z, vx, vy, vz, life, r, g, b; } Spark3D;
+static Spark3D g_sparks[MAX_SPARKS];
+
+static int g_win_w = 1280, g_win_h = 720;
+static int g_running = 1, g_keys[256];
+static int g_state = STATE_INTRO;
+static int g_ship_idx = 0, g_cockpit = 0, g_track_idx = 0;
+static int g_m_was = 0, g_c_was = 0, g_r_was = 0;
+static int g_mx = 0, g_my = 0, g_mclk = 0;
+static GLuint g_font_base = 0;
+
+static float g_pos_z = 0.0f, g_player_x = 0.0f, g_speed = 0.0f;
+static float g_bank = 0.0f, g_boost_t = 0.0f;
+static float g_ship_y = 0.0f, g_ship_vy = 0.0f;
+static float g_shake = 0.0f, g_flash = 0.0f;
+static float g_air_banner = 0.0f, g_beat_banner = 0.0f, g_beat_ph = 0.0f;
+static int g_lap = 1, g_finished = 0;
+static uint32_t g_max_kmh = 0, g_finish_ms = 0;
+static DWORD g_race_start = 0;
+
+static void track_init(void) {
+    for (int i = 0; i < NUM_SEGS; ++i) {
+        float t = (float)i / (float)NUM_SEGS * 6.2831853f;
+        g_segs[i].curve = sinf(t * 2.0f) * 0.022f + cosf(t * 5.0f) * 0.011f;
+        float drop = (i > 180 && i < 240) ? -sinf((float)(i - 180) / 60.0f * 3.14159f) * 18.0f : 0.0f;
+        g_segs[i].y     = sinf(t * 3.0f) * 18.0f + sinf(t * 7.0f) * 6.5f + drop;
+        g_segs[i].boost = (i % 44 == 10 || i % 44 == 11) ? 1 : 0;
+        g_segs[i].arch  = (i % 24 == 0) ? 1 : 0;
+        g_segs[i].jump  = (i == 62 || i == 146 || i == 268 || i == 364) ? 1 : 0;
+    }
+}
+
+static void rivals_init(void) {
+    const float iz[5] = { 6.0f, 12.0f, 19.0f, 27.0f, 36.0f };
+    const float ix[5] = { -0.45f, 0.42f, -0.18f, 0.52f, 0.08f };
+    const float is[5] = { 18.2f, 19.4f, 20.6f, 21.8f, 22.8f };
+    const float br[5] = { 0.92f, 0.14f, 0.95f, 0.22f, 0.96f };
+    const float bg[5] = { 0.20f, 0.85f, 0.78f, 0.52f, 0.45f };
+    const float bb[5] = { 0.26f, 0.42f, 0.16f, 0.95f, 0.14f };
+    const float tr[5] = { 1.00f, 0.85f, 0.20f, 0.45f, 1.00f };
+    const float tg[5] = { 0.95f, 1.00f, 0.20f, 1.00f, 0.95f };
+    const float tb[5] = { 0.95f, 0.90f, 0.20f, 1.00f, 0.40f };
+    for (int i = 0; i < NUM_RIVALS; ++i) {
+        g_rivals[i].z = iz[i]; g_rivals[i].x = ix[i]; g_rivals[i].base_spd = is[i];
+        g_rivals[i].phase = (float)i * 1.37f;
+        g_rivals[i].br = br[i]; g_rivals[i].bg = bg[i]; g_rivals[i].bb = bb[i];
+        g_rivals[i].tr = tr[i]; g_rivals[i].tg = tg[i]; g_rivals[i].tb = tb[i];
+    }
+}
+
+static void spawn_sparks3d(float x, float y, float z, int n, float r, float g, float b) {
+    for (int k = 0; k < n; ++k) {
+        for (int i = 0; i < MAX_SPARKS; ++i) {
+            if (g_sparks[i].life <= 0.0f) {
+                g_sparks[i].x = x; g_sparks[i].y = y; g_sparks[i].z = z;
+                g_sparks[i].vx = (float)((rand() % 160) - 80) * 0.15f;
+                g_sparks[i].vy = (float)((rand() % 120) - 20) * 0.12f;
+                g_sparks[i].vz = (float)((rand() % 140) - 70) * 0.15f;
+                g_sparks[i].life = 0.25f + (float)(rand() % 40) * 0.01f;
+                g_sparks[i].r = r; g_sparks[i].g = g; g_sparks[i].b = b;
+                break;
+            }
+        }
+    }
+}
+
+static void race_reset(void) {
+    g_pos_z = 0.0f; g_player_x = 0.0f; g_speed = 0.0f; g_bank = 0.0f; g_boost_t = 0.0f;
+    g_ship_y = 0.0f; g_ship_vy = 0.0f; g_shake = 0.0f; g_flash = 0.0f;
+    g_air_banner = 0.0f; g_beat_banner = 0.0f;
+    g_lap = 1; g_finished = 0; g_max_kmh = 0; g_finish_ms = 0;
+    g_race_start = GetTickCount();
+    memset(g_sparks, 0, sizeof(g_sparks));
+    rivals_init();
+}
+
+static int calc_pos(void) {
+    int p = 1;
+    for (int i = 0; i < NUM_RIVALS; ++i) if (g_rivals[i].z > g_pos_z) p++;
+    return p;
+}
+
+/* ---- Dibujo de nave 3D real con caras metalicas, cabina, winglets y plasma ---- */
+static void draw_ship_3d(float br, float bg, float bb, float tr, float tg, float tb, int boosting, float time_s) {
+    /* Sombra difusa proyectada debajo */
+    p_glDisable(GL_LIGHTING);
+    p_glEnable(GL_BLEND);
+    p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    p_glBegin(GL_QUADS);
+    p_glColor4f(0.02f, 0.02f, 0.06f, 0.55f);
+    p_glVertex3f(-2.4f, -0.95f, -2.5f);
+    p_glVertex3f( 2.4f, -0.95f, -2.5f);
+    p_glVertex3f( 1.2f, -0.95f,  2.8f);
+    p_glVertex3f(-1.2f, -0.95f,  2.8f);
+    p_glEnd();
+
+    /* Halo antigravedad cyan/trim */
+    p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    p_glBegin(GL_QUADS);
+    p_glColor4f(tr, tg, tb, boosting ? 0.42f : 0.22f);
+    p_glVertex3f(-2.1f, -0.90f, -2.1f);
+    p_glVertex3f( 2.1f, -0.90f, -2.1f);
+    p_glVertex3f( 1.0f, -0.90f,  2.4f);
+    p_glVertex3f(-1.0f, -0.90f,  2.4f);
+    p_glEnd();
+
+    p_glDisable(GL_BLEND);
+    p_glEnable(GL_LIGHTING);
+    GLfloat spec[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    p_glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, spec);
+    p_glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 92.0f);
+
+    /* Fuselaje delta central (nariz en +Z? La camara mira a -Z, asi que nariz en -Z!) */
+    p_glBegin(GL_TRIANGLES);
+    /* Cara superior izq */
+    p_glNormal3f(-0.45f, 0.88f, -0.15f);
+    p_glColor3f(br, bg, bb);
+    p_glVertex3f(0.0f, 0.52f, -3.2f);
+    p_glVertex3f(-2.2f, -0.18f, 1.8f);
+    p_glVertex3f(0.0f, 0.82f, 0.9f);
+    /* Cara superior der */
+    p_glNormal3f(0.45f, 0.88f, -0.15f);
+    p_glColor3f(br * 1.12f, bg * 1.12f, bb * 1.12f);
+    p_glVertex3f(0.0f, 0.52f, -3.2f);
+    p_glVertex3f(0.0f, 0.82f, 0.9f);
+    p_glVertex3f(2.2f, -0.18f, 1.8f);
+    /* Espalda / placa trasera */
+    p_glNormal3f(0.0f, 0.2f, 1.0f);
+    p_glColor3f(br * 0.45f, bg * 0.45f, bb * 0.45f);
+    p_glVertex3f(-2.2f, -0.18f, 1.8f);
+    p_glVertex3f( 2.2f, -0.18f, 1.8f);
+    p_glVertex3f( 0.0f,  0.82f, 0.9f);
+    /* Cabina de cristal reflectante */
+    p_glNormal3f(0.0f, 0.95f, 0.2f);
+    p_glColor3f(0.18f, 0.72f, 0.95f);
+    p_glVertex3f(0.0f, 0.68f, -1.6f);
+    p_glVertex3f(-0.62f, 0.52f, 0.45f);
+    p_glVertex3f( 0.62f, 0.52f, 0.45f);
+    /* Alerones laterales neon */
+    p_glNormal3f(-0.85f, 0.5f, 0.0f);
+    p_glColor3f(tr, tg, tb);
+    p_glVertex3f(-2.2f, -0.18f, 1.8f);
+    p_glVertex3f(-2.9f,  0.48f, 2.1f);
+    p_glVertex3f(-1.2f,  0.12f, -0.2f);
+    p_glNormal3f(0.85f, 0.5f, 0.0f);
+    p_glColor3f(tr, tg, tb);
+    p_glVertex3f( 2.2f, -0.18f, 1.8f);
+    p_glVertex3f( 1.2f,  0.12f, -0.2f);
+    p_glVertex3f( 2.9f,  0.48f, 2.1f);
+    p_glEnd();
+
+    /* Turbinas gemelas + conos de plasma aditivos + halo radial */
+    p_glDisable(GL_LIGHTING);
+    p_glEnable(GL_BLEND);
+    p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    float fl = boosting ? (4.4f + sinf(time_s * 42.0f) * 1.0f) : (1.7f + sinf(time_s * 28.0f) * 0.35f);
+    for (int side = -1; side <= 1; side += 2) {
+        float ox = (float)side * 0.85f;
+        /* Cono de plasma */
+        p_glBegin(GL_TRIANGLES);
+        p_glColor4f(boosting ? 0.25f : 1.0f, boosting ? 1.0f : 0.48f, 1.0f, 0.95f);
+        p_glVertex3f(ox - 0.38f, 0.02f, 1.65f);
+        p_glVertex3f(ox + 0.38f, 0.02f, 1.65f);
+        p_glColor4f(tr, tg, tb, 0.0f);
+        p_glVertex3f(ox, 0.02f, 1.65f + fl);
+        p_glEnd();
+        /* Halo brillante alrededor de cada turbina */
+        float hr = boosting ? 1.05f : 0.68f;
+        p_glBegin(GL_QUADS);
+        p_glColor4f(tr, tg, tb, boosting ? 0.65f : 0.42f);
+        p_glVertex3f(ox - hr, 0.02f - hr * 0.6f, 1.72f);
+        p_glVertex3f(ox + hr, 0.02f - hr * 0.6f, 1.72f);
+        p_glVertex3f(ox + hr, 0.02f + hr * 0.6f, 1.72f);
+        p_glVertex3f(ox - hr, 0.02f + hr * 0.6f, 1.72f);
+        p_glEnd();
+        /* Estela translucida de luz saliendo de cada punta de ala */
+        float wx = (float)side * 2.88f;
+        float wlen = boosting ? 8.5f : 4.2f;
+        p_glBegin(GL_TRIANGLES);
+        p_glColor4f(tr, tg, tb, boosting ? 0.82f : 0.50f);
+        p_glVertex3f(wx - 0.14f, 0.46f, 2.05f);
+        p_glVertex3f(wx + 0.14f, 0.46f, 2.05f);
+        p_glColor4f(tr, tg, tb, 0.0f);
+        p_glVertex3f(wx, 0.42f, 2.05f + wlen);
+        p_glEnd();
+    }
+    p_glDisable(GL_BLEND);
+    p_glEnable(GL_LIGHTING);
+}
+
+/* ---- HUD 2D nitido por encima de la escena 3D ---- */
+static void hud_begin(void) {
+    p_glDisable(GL_DEPTH_TEST);
+    p_glDisable(GL_LIGHTING);
+    p_glDisable(GL_FOG);
+    p_glMatrixMode(GL_PROJECTION); p_glPushMatrix(); p_glLoadIdentity();
+    p_glOrtho(0.0, (double)g_win_w, (double)g_win_h, 0.0, -1.0, 1.0);
+    p_glMatrixMode(GL_MODELVIEW); p_glPushMatrix(); p_glLoadIdentity();
+}
+static void hud_end(void) {
+    p_glMatrixMode(GL_PROJECTION); p_glPopMatrix();
+    p_glMatrixMode(GL_MODELVIEW); p_glPopMatrix();
+    p_glEnable(GL_DEPTH_TEST);
+}
+static void hud_rect(float x, float y, float w, float h, float r, float g, float b, float a) {
+    p_glEnable(GL_BLEND); p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    p_glColor4f(r, g, b, a);
+    p_glBegin(GL_QUADS);
+    p_glVertex2f(x, y); p_glVertex2f(x + w, y); p_glVertex2f(x + w, y + h); p_glVertex2f(x, y + h);
+    p_glEnd();
+    p_glDisable(GL_BLEND);
+}
+static void hud_text(float x, float y, const char *s, float r, float g, float b) {
+    p_glColor3f(r, g, b);
+    p_glRasterPos2f(x, y);
+    p_glListBase(g_font_base);
+    p_glCallLists((GLsizei)strlen(s), GL_UNSIGNED_BYTE, s);
+}
+
+/* ---- Renderizar un frame completo en GPU ---- */
+static void render_gl(float time_s) {
+    p_glViewport(0, 0, g_win_w, g_win_h);
+    p_glClearColor(0.04f, 0.02f, 0.14f, 1.0f);
+    p_glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    float beat_p = (g_beat_ph < 0.16f) ? 1.0f : 0.0f;
+    int base_seg = (int)g_pos_z;
+    float frac_z = g_pos_z - floorf(g_pos_z);
+    int cur_idx = base_seg % NUM_SEGS;
+
+    /* 1. Fondo degradado sci-fi + sol neon */
+    p_glDisable(GL_DEPTH_TEST); p_glDisable(GL_LIGHTING); p_glDisable(GL_FOG);
+    p_glMatrixMode(GL_PROJECTION); p_glLoadIdentity();
+    p_glOrtho(-1.0, 1.0, -1.0, 1.0, -1.0, 1.0);
+    p_glMatrixMode(GL_MODELVIEW); p_glLoadIdentity();
+    p_glBegin(GL_QUADS);
+    p_glColor3f(0.02f, 0.01f, 0.09f); p_glVertex2f(-1, 1); p_glVertex2f(1, 1);
+    p_glColor3f(0.32f + beat_p * 0.08f, 0.06f, 0.36f); p_glVertex2f(1, 0.0f); p_glVertex2f(-1, 0.0f);
+    p_glColor3f(0.10f, 0.03f, 0.20f); p_glVertex2f(-1, 0.0f); p_glVertex2f(1, 0.0f);
+    p_glColor3f(0.02f, 0.02f, 0.08f); p_glVertex2f(1, -1); p_glVertex2f(-1, -1);
+    p_glEnd();
+
+    /* Sol neon grande */
+    float sun_r = 0.26f + beat_p * 0.025f;
+    p_glBegin(GL_TRIANGLES);
+    for (int i = 0; i < 40; ++i) {
+        float a0 = (float)i / 40.0f * 6.2831853f;
+        float a1 = (float)(i + 1) / 40.0f * 6.2831853f;
+        p_glColor3f(1.0f, 0.90f, 0.35f);
+        p_glVertex2f(0.0f, 0.26f);
+        p_glColor3f(1.0f, 0.22f, 0.68f);
+        p_glVertex2f(cosf(a0) * sun_r * 0.62f, 0.26f + sinf(a0) * sun_r);
+        p_glVertex2f(cosf(a1) * sun_r * 0.62f, 0.26f + sinf(a1) * sun_r);
+    }
+    p_glEnd();
+
+    /* 2. Proyeccion 3D real en perspectiva */
+    p_glEnable(GL_DEPTH_TEST);
+    p_glEnable(GL_LIGHTING);
+    p_glEnable(GL_LIGHT0);
+    p_glEnable(GL_COLOR_MATERIAL);
+    p_glEnable(GL_NORMALIZE);
+    p_glShadeModel(GL_SMOOTH);
+
+    float aspect = (float)g_win_w / (float)(g_win_h > 0 ? g_win_h : 1);
+    float fov = (g_boost_t > 0.0f) ? 0.62f : 0.50f;
+    p_glMatrixMode(GL_PROJECTION); p_glLoadIdentity();
+    p_glFrustum(-fov * aspect, fov * aspect, -fov, fov, 0.6, 560.0);
+
+    p_glMatrixMode(GL_MODELVIEW); p_glLoadIdentity();
+    float shx = g_shake > 0.0f ? (float)((rand() % 11) - 5) * g_shake * 0.08f : 0.0f;
+    float shy = g_shake > 0.0f ? (float)((rand() % 11) - 5) * g_shake * 0.08f : 0.0f;
+    p_glRotatef(g_bank * 5.5f, 0.0f, 0.0f, 1.0f); /* roll dinamico de camara! */
+    p_glTranslatef(shx, shy, 0.0f);
+
+    /* Luz solar direccional + niebla atmosferica real */
+    GLfloat lpos[4] = { 0.35f, 0.85f, 0.35f, 0.0f };
+    GLfloat ldif[4] = { 1.0f, 0.96f, 0.92f, 1.0f };
+    GLfloat lamb[4] = { 0.28f, 0.22f, 0.40f, 1.0f };
+    p_glLightfv(GL_LIGHT0, GL_POSITION, lpos);
+    p_glLightfv(GL_LIGHT0, GL_DIFFUSE, ldif);
+    p_glLightfv(GL_LIGHT0, GL_AMBIENT, lamb);
+
+    p_glEnable(GL_FOG);
+    GLfloat fog_col[4] = { 0.16f, 0.05f, 0.26f, 1.0f };
+    p_glFogi(GL_FOG_MODE, GL_LINEAR);
+    p_glFogfv(GL_FOG_COLOR, fog_col);
+    p_glFogf(GL_FOG_START, 95.0f);
+    p_glFogf(GL_FOG_END, 420.0f);
+
+    /* 3. Construir y dibujar pista 3D elevada (95 segmentos, ANCHA y grandiosa!) */
+    const int NDRAW = 95;
+    const float SLEN = 4.6f;
+    const float HW = 19.5f;
+    float cam_y = g_segs[cur_idx].y + (g_cockpit ? 3.2f : 6.4f) + g_ship_y * 0.5f;
+
+    float sx[98], sy[98], sz[98];
+    float cx = -g_player_x * HW * 0.82f;
+    float ang = 0.0f;
+    for (int d = 0; d <= NDRAW; ++d) {
+        int idx = (base_seg + d) % NUM_SEGS;
+        sx[d] = cx;
+        sy[d] = g_segs[idx].y - cam_y;
+        sz[d] = -((float)d - frac_z) * SLEN;
+        ang += g_segs[idx].curve * 0.72f;
+        cx += sinf(ang) * SLEN * 0.85f;
+    }
+
+    p_glBegin(GL_QUADS);
+    for (int d = 0; d < NDRAW; ++d) {
+        int idx = (base_seg + d) % NUM_SEGS;
+        int band = ((base_seg + d) / 2) & 1;
+        int pulse = (g_beat_ph < 0.22f) ? 1 : 0;
+        float x0 = sx[d], y0 = sy[d], z0 = sz[d];
+        float x1 = sx[d+1], y1 = sy[d+1], z1 = sz[d+1];
+
+        /* Cubierta magnetica titanio oscuro (cero aspecto de carretera de coches!) */
+        p_glNormal3f(0.0f, 1.0f, 0.0f);
+        if (idx < 2) p_glColor3f(0.0f, 0.96f, 1.0f);
+        else if (g_segs[idx].jump) p_glColor3f(1.0f, 0.55f, 0.08f);
+        else if (g_segs[idx].boost) p_glColor3f(0.0f, 0.95f, 1.0f);
+        else if (band) p_glColor3f(0.06f, 0.11f, 0.24f);
+        else p_glColor3f(0.04f, 0.07f, 0.17f);
+
+        p_glVertex3f(x0 - HW, y0, z0);
+        p_glVertex3f(x0 + HW, y0, z0);
+        p_glVertex3f(x1 + HW, y1, z1);
+        p_glVertex3f(x1 - HW, y1, z1);
+
+        /* Triple guia de plasma antigravedad incrustada en la cubierta */
+        float c_glow = pulse ? 1.0f : 0.72f;
+        p_glColor3f(0.0f, 0.85f * c_glow, 1.0f * c_glow);
+        p_glVertex3f(x0 - 0.55f, y0 + 0.05f, z0);
+        p_glVertex3f(x0 + 0.55f, y0 + 0.05f, z0);
+        p_glVertex3f(x1 + 0.55f, y1 + 0.05f, z1);
+        p_glVertex3f(x1 - 0.55f, y1 + 0.05f, z1);
+
+        p_glColor3f(0.85f * c_glow, 0.16f, 0.95f * c_glow);
+        p_glVertex3f(x0 - HW * 0.58f - 0.28f, y0 + 0.05f, z0);
+        p_glVertex3f(x0 - HW * 0.58f + 0.28f, y0 + 0.05f, z0);
+        p_glVertex3f(x1 - HW * 0.58f + 0.28f, y1 + 0.05f, z1);
+        p_glVertex3f(x1 - HW * 0.58f - 0.28f, y1 + 0.05f, z1);
+
+        p_glVertex3f(x0 + HW * 0.58f - 0.28f, y0 + 0.05f, z0);
+        p_glVertex3f(x0 + HW * 0.58f + 0.28f, y0 + 0.05f, z0);
+        p_glVertex3f(x1 + HW * 0.58f + 0.28f, y1 + 0.05f, z1);
+        p_glVertex3f(x1 + HW * 0.58f - 0.28f, y1 + 0.05f, z1);
+
+        /* Costillas transversales de energia (bobinas magneticas!) */
+        if ((idx % 4) == 0 && !g_segs[idx].boost && !g_segs[idx].jump) {
+            p_glColor3f(0.05f, 0.42f + (pulse ? 0.35f : 0.0f), 0.72f);
+            p_glVertex3f(x0 - HW + 0.6f, y0 + 0.06f, z0);
+            p_glVertex3f(x0 + HW - 0.6f, y0 + 0.06f, z0);
+            p_glVertex3f(x1 + HW - 0.6f, y1 + 0.06f, z0 - 0.65f);
+            p_glVertex3f(x1 - HW + 0.6f, y1 + 0.06f, z0 - 0.65f);
+        }
+
+        /* Muros laterales de energia/titanio futuristas (cero pianos de F1!) */
+        if (band) p_glColor3f(0.04f, 0.14f, 0.30f);
+        else p_glColor3f(0.0f, 0.62f + (pulse ? 0.28f : 0.0f), 0.92f);
+        p_glNormal3f(0.8f, 0.6f, 0.0f);
+        p_glVertex3f(x0 - HW - 2.4f, y0 + 2.8f, z0);
+        p_glVertex3f(x0 - HW,        y0,        z0);
+        p_glVertex3f(x1 - HW,        y1,        z1);
+        p_glVertex3f(x1 - HW - 2.4f, y1 + 2.8f, z1);
+
+        p_glNormal3f(-0.8f, 0.6f, 0.0f);
+        p_glVertex3f(x0 + HW,        y0,        z0);
+        p_glVertex3f(x0 + HW + 2.4f, y0 + 2.8f, z0);
+        p_glVertex3f(x1 + HW + 2.4f, y1 + 2.8f, z1);
+        p_glVertex3f(x1 + HW,        y1,        z1);
+
+        /* Tira neon superior continua (cyan/magenta alternado) */
+        if (band) p_glColor3f(0.0f, 0.98f, 1.0f);
+        else p_glColor3f(1.0f, 0.20f, 0.88f);
+        p_glVertex3f(x0 - HW - 2.7f, y0 + 3.0f, z0);
+        p_glVertex3f(x0 - HW - 2.1f, y0 + 3.0f, z0);
+        p_glVertex3f(x1 - HW - 2.1f, y1 + 3.0f, z1);
+        p_glVertex3f(x1 - HW - 2.7f, y1 + 3.0f, z1);
+
+        p_glVertex3f(x0 + HW + 2.1f, y0 + 3.0f, z0);
+        p_glVertex3f(x0 + HW + 2.7f, y0 + 3.0f, z0);
+        p_glVertex3f(x1 + HW + 2.7f, y1 + 3.0f, z1);
+        p_glVertex3f(x1 + HW + 2.1f, y1 + 3.0f, z1);
+
+        /* Costillas estructurales exteriores + columnas de viaducto orbital */
+        if ((idx % 10) == 0) {
+            p_glColor3f(0.08f, 0.16f, 0.34f);
+            p_glVertex3f(x0 - HW - 2.6f, y0 - 50.0f, z0);
+            p_glVertex3f(x0 - HW - 0.6f, y0 - 50.0f, z0);
+            p_glVertex3f(x0 - HW - 0.6f, y0 + 0.5f,  z0);
+            p_glVertex3f(x0 - HW - 2.6f, y0 + 0.5f,  z0);
+
+            p_glVertex3f(x0 + HW + 0.6f, y0 - 50.0f, z0);
+            p_glVertex3f(x0 + HW + 2.6f, y0 - 50.0f, z0);
+            p_glVertex3f(x0 + HW + 2.6f, y0 + 0.5f,  z0);
+            p_glVertex3f(x0 + HW + 0.6f, y0 + 0.5f,  z0);
+        }
+
+        /* Anillos / porticos holograficos cada 18 segmentos */
+        if ((idx % 18) == 0) {
+            if ((idx / 18) & 1) p_glColor3f(0.0f, 0.96f, 1.0f);
+            else p_glColor3f(1.0f, 0.22f, 0.85f);
+            p_glVertex3f(x0 - HW - 2.6f, y0,         z0);
+            p_glVertex3f(x0 - HW - 1.1f, y0,         z0);
+            p_glVertex3f(x0 - HW - 1.1f, y0 + 19.0f, z0);
+            p_glVertex3f(x0 - HW - 2.6f, y0 + 19.0f, z0);
+
+            p_glVertex3f(x0 + HW + 1.1f, y0,         z0);
+            p_glVertex3f(x0 + HW + 2.6f, y0,         z0);
+            p_glVertex3f(x0 + HW + 2.6f, y0 + 19.0f, z0);
+            p_glVertex3f(x0 + HW + 1.1f, y0 + 19.0f, z0);
+
+            p_glVertex3f(x0 - HW - 2.6f, y0 + 17.6f, z0);
+            p_glVertex3f(x0 + HW + 2.6f, y0 + 17.6f, z0);
+            p_glVertex3f(x0 + HW + 2.6f, y0 + 19.4f, z0);
+            p_glVertex3f(x0 - HW - 2.6f, y0 + 19.4f, z0);
+        }
+
+        /* Tuneles ciberneticos cerrados (sectores 115..165 y 295..345) */
+        int in_tunnel = ((idx >= 115 && idx <= 165) || (idx >= 295 && idx <= 345));
+        if (in_tunnel) {
+            float tc = (band ? 0.08f : 0.04f);
+            p_glColor3f(tc, tc * 1.4f, tc * 3.0f);
+            /* Techo del tunel */
+            p_glVertex3f(x0 - HW - 2.6f, y0 + 19.5f, z0);
+            p_glVertex3f(x0 + HW + 2.6f, y0 + 19.5f, z0);
+            p_glVertex3f(x1 + HW + 2.6f, y1 + 19.5f, z1);
+            p_glVertex3f(x1 - HW - 2.6f, y1 + 19.5f, z1);
+            /* Costillas luminosas interiores del tunel */
+            if (idx % 3 == 0) {
+                p_glColor3f(0.0f, 0.90f, 1.0f);
+                p_glVertex3f(x0 - HW - 2.5f, y0 + 19.2f, z0);
+                p_glVertex3f(x0 + HW + 2.5f, y0 + 19.2f, z0);
+                p_glVertex3f(x0 + HW + 2.5f, y0 + 19.2f, z0 - 0.8f);
+                p_glVertex3f(x0 - HW - 2.5f, y0 + 19.2f, z0 - 0.8f);
+            }
+        } else if ((idx % 7) == 0) {
+            /* Rascacielos futuristas 3D flanqueando ambos lados (quita el vacio negro!) */
+            for (int side = -1; side <= 1; side += 2) {
+                int seed = idx * 31 + (side < 0 ? 17 : 53);
+                float th = 38.0f + (float)(seed % 48);
+                float tw = 6.5f + (float)(seed % 7);
+                float bx = x0 + (float)side * (HW + 18.0f + (float)(seed % 16));
+                float by = y0 - 26.0f;
+                /* Cuerpo oscuro metalico */
+                p_glColor3f(0.05f, 0.06f, 0.16f);
+                p_glVertex3f(bx - tw, by,      z0);
+                p_glVertex3f(bx + tw, by,      z0);
+                p_glVertex3f(bx + tw, by + th, z0);
+                p_glVertex3f(bx - tw, by + th, z0);
+                /* Tira vertical de neon cyan o magenta */
+                if ((seed & 1) == 0) p_glColor3f(0.0f, 0.88f, 1.0f);
+                else p_glColor3f(1.0f, 0.20f, 0.84f);
+                float sx_l = bx + (side < 0 ? tw - 0.9f : -tw + 0.1f);
+                p_glVertex3f(sx_l,        by + 2.0f,  z0 + 0.12f);
+                p_glVertex3f(sx_l + 0.8f, by + 2.0f,  z0 + 0.12f);
+                p_glVertex3f(sx_l + 0.8f, by + th - 1.0f, z0 + 0.12f);
+                p_glVertex3f(sx_l,        by + th - 1.0f, z0 + 0.12f);
+            }
+        }
+    }
+    p_glEnd();
+
+    /* 4. Dibujar las 5 naves contrincantes IA en 3D real */
+    for (int r = 0; r < NUM_RIVALS; ++r) {
+        float rel = g_rivals[r].z - g_pos_z;
+        int d = (int)rel;
+        if (d >= 1 && d < NDRAW - 1) {
+            float rx = sx[d] + g_rivals[r].x * HW * 0.85f;
+            float ry = sy[d] + 1.35f + sinf(time_s * 7.0f + g_rivals[r].phase) * 0.3f;
+            float rz = -rel * SLEN;
+            p_glPushMatrix();
+            p_glTranslatef(rx, ry, rz);
+            p_glRotatef(sinf(time_s * 1.5f + g_rivals[r].phase) * 14.0f, 0, 0, 1);
+            p_glScalef(0.95f, 0.95f, 0.95f);
+            draw_ship_3d(g_rivals[r].br, g_rivals[r].bg, g_rivals[r].bb,
+                         g_rivals[r].tr, g_rivals[r].tg, g_rivals[r].tb, 0, time_s);
+            p_glPopMatrix();
+        }
+    }
+
+    /* 5. Nave del jugador (escala proporcionada sobre la pista ancha!) */
+    const ShipDef *sd = &g_ships[g_ship_idx];
+    if (g_state == STATE_RACE && !g_cockpit) {
+        p_glPushMatrix();
+        p_glTranslatef(0.0f, -2.95f + sinf(time_s * 6.0f) * 0.12f, -12.5f);
+        p_glRotatef(-g_bank * 24.0f, 0.0f, 0.0f, 1.0f);
+        p_glRotatef(g_ship_vy * 0.06f, 1.0f, 0.0f, 0.0f);
+        p_glScalef(0.62f, 0.62f, 0.62f);
+        draw_ship_3d(sd->br, sd->bg, sd->bb, sd->er, sd->eg, sd->eb, g_boost_t > 0.0f, time_s);
+        p_glPopMatrix();
+    }
+
+    /* 6. Chispas 3D aditivas */
+    p_glDisable(GL_LIGHTING);
+    p_glEnable(GL_BLEND); p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    p_glLineWidth(2.0f);
+    p_glBegin(GL_LINES);
+    for (int i = 0; i < MAX_SPARKS; ++i) {
+        if (g_sparks[i].life > 0.0f) {
+            p_glColor4f(g_sparks[i].r, g_sparks[i].g, g_sparks[i].b, g_sparks[i].life * 2.0f);
+            p_glVertex3f(g_sparks[i].x, g_sparks[i].y, g_sparks[i].z);
+            p_glVertex3f(g_sparks[i].x - g_sparks[i].vx * 0.06f,
+                         g_sparks[i].y - g_sparks[i].vy * 0.06f,
+                         g_sparks[i].z - g_sparks[i].vz * 0.06f);
+        }
+    }
+    p_glEnd();
+    p_glDisable(GL_BLEND);
+
+    /* 7. Overlays 2D / Selector de Naves 3D en vivo / HUD */
+    if (g_state == STATE_SELECT) {
+        /* 3 naves 3D reales girando en vivo en la parrilla */
+        p_glClear(GL_DEPTH_BUFFER_BIT);
+        p_glDisable(GL_FOG); p_glEnable(GL_LIGHTING);
+        for (int s = 0; s < 3; ++s) {
+            const ShipDef *cs = &g_ships[s];
+            int sel = (s == g_ship_idx);
+            p_glPushMatrix();
+            p_glTranslatef((float)(s - 1) * 7.8f, 0.2f + sinf(time_s * 3.0f + s) * 0.25f, -15.0f);
+            p_glRotatef(18.0f, 1, 0, 0);
+            p_glRotatef(time_s * (sel ? 65.0f : 22.0f) + (float)s * 35.0f, 0, 1, 0);
+            float sc = sel ? 1.35f : 0.92f;
+            p_glScalef(sc, sc, sc);
+            draw_ship_3d(cs->br, cs->bg, cs->bb, cs->er, cs->eg, cs->eb, sel, time_s);
+            p_glPopMatrix();
+        }
+        hud_begin();
+        hud_rect(0, 0, (float)g_win_w, 86, 0.02f, 0.03f, 0.10f, 0.72f);
+        hud_text((float)g_win_w * 0.5f - 105, 42, "PARRILLA DE SALIDA 3D", 0.0f, 0.96f, 1.0f);
+        hud_text((float)g_win_w * 0.5f - 120, 68, "CLIC EN TU NAVE  |  ENTER SALIR A PISTA", 0.85f, 0.92f, 1.0f);
+        for (int s = 0; s < 3; ++s) {
+            float tx = (float)g_win_w * (0.20f + s * 0.30f) - 55;
+            hud_text(tx, (float)g_win_h * 0.70f, g_ships[s].name,
+                     s == g_ship_idx ? 0.0f : 0.75f, s == g_ship_idx ? 0.98f : 0.82f, 1.0f);
+        }
+        int hov = (g_my > g_win_h - 110 && g_my < g_win_h - 45 && abs(g_mx - g_win_w / 2) < 150);
+        hud_rect((float)g_win_w * 0.5f - 150, (float)g_win_h - 110, 300, 56,
+                 hov ? 0.95f : 0.0f, hov ? 0.25f : 0.85f, hov ? 0.80f : 0.95f, 0.88f);
+        hud_text((float)g_win_w * 0.5f - 62, (float)g_win_h - 76, "SALIR A PISTA", 0.04f, 0.05f, 0.14f);
+        hud_end();
+        return;
+    }
+
+    hud_begin();
+    if (g_state == STATE_INTRO) {
+        hud_rect(0, 0, (float)g_win_w, (float)g_win_h, 0.02f, 0.02f, 0.09f, 0.36f);
+        hud_text((float)g_win_w * 0.5f - 140, (float)g_win_h * 0.34f, "ELECTRONIC SENSATIONS  3D", 0.0f, 0.96f, 1.0f);
+        hud_text((float)g_win_w * 0.5f - 120, (float)g_win_h * 0.40f, "NOXFERION EDITION  |  UPL+ GPU", 1.0f, 0.35f, 0.85f);
+        int hov = (abs(g_mx - g_win_w / 2) < 130 && g_my > g_win_h / 2 + 20 && g_my < g_win_h / 2 + 86);
+        hud_rect((float)g_win_w * 0.5f - 130, (float)g_win_h * 0.5f + 20, 260, 62,
+                 hov ? 0.0f : 0.08f, hov ? 0.95f : 0.16f, hov ? 1.0f : 0.38f, 0.92f);
+        hud_text((float)g_win_w * 0.5f - 32, (float)g_win_h * 0.5f + 57, "JUGAR", hov ? 0.02f : 0.0f, hov ? 0.06f : 0.96f, hov ? 0.16f : 1.0f);
+        hud_end();
+        return;
+    }
+
+    /* Vista interior de cabina (C / V) */
+    if (g_cockpit) {
+        hud_rect(0, 0, 52, (float)g_win_h, 0.04f, 0.06f, 0.14f, 0.92f);
+        hud_rect((float)g_win_w - 52, 0, 52, (float)g_win_h, 0.04f, 0.06f, 0.14f, 0.92f);
+        hud_rect(0, (float)g_win_h - 46, (float)g_win_w, 46, 0.04f, 0.06f, 0.14f, 0.94f);
+        hud_rect((float)g_win_w * 0.5f - 220, (float)g_win_h - 48, 440, 4, sd->er, sd->eg, sd->eb, 1.0f);
+    }
+
+    /* Flash de colision */
+    if (g_flash > 0.0f) hud_rect(0, 0, (float)g_win_w, (float)g_win_h, 1.0f, 0.35f, 0.12f, g_flash * 0.38f);
+
+    /* Estelas radiales de velocidad (Speed Lines) en alta velocidad o boost */
+    if (g_speed > 18.0f || g_boost_t > 0.0f) {
+        int nlines = g_boost_t > 0.0f ? 26 : 10;
+        p_glEnable(GL_BLEND); p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        p_glLineWidth(2.0f);
+        p_glBegin(GL_LINES);
+        float cx = (float)g_win_w * 0.5f, cy = (float)g_win_h * 0.5f;
+        for (int i = 0; i < nlines; ++i) {
+            float ang = (float)i * 2.3999f + time_s * 5.0f;
+            float r0 = 280.0f + (float)((i * 53 + (int)(time_s * 300.0f)) % 140);
+            float r1 = r0 + (g_boost_t > 0.0f ? 110.0f : 55.0f);
+            p_glColor4f(g_boost_t > 0.0f ? 0.2f : 1.0f, 0.95f, 1.0f, 0.0f);
+            p_glVertex2f(cx + cosf(ang) * r0, cy + sinf(ang) * r0 * 0.62f);
+            p_glColor4f(g_boost_t > 0.0f ? 0.2f : 1.0f, 0.95f, 1.0f, g_boost_t > 0.0f ? 0.85f : 0.45f);
+            p_glVertex2f(cx + cosf(ang) * r1, cy + sinf(ang) * r1 * 0.62f);
+        }
+        p_glEnd();
+        p_glDisable(GL_BLEND);
+    }
+
+    /* HUD en carrera */
+    char buf[128];
+    DWORD elapsed = g_finished ? g_finish_ms : (GetTickCount() - g_race_start);
+    unsigned kmh = (unsigned)(g_speed * 32.0f);
+    hud_rect(18, 18, 320, 74, 0.03f, 0.05f, 0.14f, 0.78f);
+    snprintf(buf, sizeof(buf), "POS %d/6    LAP %d/%d    %u.%02uS",
+             calc_pos(), g_lap > TOTAL_LAPS ? TOTAL_LAPS : g_lap, TOTAL_LAPS,
+             elapsed / 1000, (elapsed % 1000) / 10);
+    hud_text(30, 42, buf, 0.0f, 0.96f, 1.0f);
+    int segs = (int)(kmh * 16 / 1050); if (segs > 16) segs = 16;
+    for (int i = 0; i < 16; ++i) {
+        float cr = i < 5 ? 0.55f : (i < 9 ? 0.15f : (i < 13 ? 1.0f : 1.0f));
+        float cg = i < 5 ? 0.25f : (i < 9 ? 0.95f : (i < 13 ? 0.85f : 0.22f));
+        float cb = i < 5 ? 0.95f : (i < 9 ? 0.50f : (i < 13 ? 0.15f : 0.35f));
+        if (i >= segs) { cr = 0.12f; cg = 0.15f; cb = 0.25f; }
+        hud_rect(30.0f + i * 18.0f, 56.0f + (15 - i) * 0.6f, 14.0f, 20.0f, cr, cg, cb, 0.95f);
+    }
+
+    hud_rect((float)g_win_w - 220, (float)g_win_h - 68, 202, 50, 0.03f, 0.05f, 0.14f, 0.88f);
+    snprintf(buf, sizeof(buf), "%3u KM/H", kmh);
+    hud_text((float)g_win_w - 172, (float)g_win_h - 36, buf, 1.0f, 1.0f, 1.0f);
+
+    hud_rect(18, (float)g_win_h - 42, 460, 26, 0.03f, 0.05f, 0.14f, 0.86f);
+    snprintf(buf, sizeof(buf), "OST: %s  [M:TRACK  C:%s  SPACE:BEAT]", g_track_names[g_track_idx], g_cockpit ? "CABINA" : "EXT");
+    hud_text(28, (float)g_win_h - 24, buf, 0.78f, 0.94f, 1.0f);
+
+    if (g_air_banner > 0.0f) hud_text((float)g_win_w * 0.5f - 48, 130, "AIR TIME!", 1.0f, 0.88f, 0.20f);
+    if (g_beat_banner > 0.0f) hud_text((float)g_win_w * 0.5f - 52, 160, "BEAT SYNC!", 0.0f, 0.98f, 1.0f);
+
+    if (g_finished) {
+        hud_rect((float)g_win_w * 0.5f - 230, (float)g_win_h * 0.5f - 130, 460, 250, 0.03f, 0.04f, 0.14f, 0.86f);
+        hud_text((float)g_win_w * 0.5f - 78, (float)g_win_h * 0.5f - 90, "RACE COMPLETE", 0.0f, 0.98f, 1.0f);
+        snprintf(buf, sizeof(buf), "TIME: %u.%03uS   MAX: %u KM/H", elapsed / 1000, elapsed % 1000, g_max_kmh);
+        hud_text((float)g_win_w * 0.5f - 140, (float)g_win_h * 0.5f - 56, buf, 1.0f, 0.86f, 0.35f);
+        int show = g_scores.count < 5 ? (int)g_scores.count : 5;
+        for (int i = 0; i < show; ++i) {
+            snprintf(buf, sizeof(buf), "%d. %s   %u.%03uS   %u KM/H",
+                     i + 1, g_scores.entries[i].pilot,
+                     g_scores.entries[i].time_ms / 1000, g_scores.entries[i].time_ms % 1000,
+                     g_scores.entries[i].max_kmh);
+            hud_text((float)g_win_w * 0.5f - 140, (float)g_win_h * 0.5f - 20 + i * 24, buf, 0.92f, 0.96f, 1.0f);
+        }
+        hud_text((float)g_win_w * 0.5f - 110, (float)g_win_h * 0.5f + 102, "PULSA R PARA CORRER DE NUEVO", 0.0f, 0.98f, 0.88f);
+    }
+    hud_end();
+}
+
+static LRESULT CALLBACK gl_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_CLOSE || msg == WM_DESTROY) { g_running = 0; PostQuitMessage(0); return 0; }
+    if (msg == WM_SIZE) { g_win_w = LOWORD(lp); g_win_h = HIWORD(lp); return 0; }
+    if (msg == WM_KEYDOWN) { if (wp < 256) g_keys[wp] = 1; if (wp == VK_ESCAPE) g_running = 0; return 0; }
+    if (msg == WM_KEYUP)   { if (wp < 256) g_keys[wp] = 0; return 0; }
+    if (msg == WM_MOUSEMOVE) { g_mx = (int)(short)LOWORD(lp); g_my = (int)(short)HIWORD(lp); return 0; }
+    if (msg == WM_LBUTTONDOWN) { g_mx = (int)(short)LOWORD(lp); g_my = (int)(short)HIWORD(lp); g_mclk = 1; return 0; }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+
+static int er_gl_run(void) {
+    if (!gl_load_all()) { MessageBoxA(NULL, "No se pudo cargar opengl32.dll", "Error", MB_OK); return 1; }
+    srand(GetTickCount());
+    track_init();
+    scores_load();
+    race_reset();
+
+    WNDCLASSA wc; memset(&wc, 0, sizeof(wc));
+    wc.style = CS_OWNDC;
+    wc.lpfnWndProc = gl_wnd_proc;
+    wc.hInstance = GetModuleHandleA(NULL);
+    wc.lpszClassName = "UPL_ES_GL3D";
+    wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
+    RegisterClassA(&wc);
+
+    RECT wr = { 0, 0, 1280, 720 };
+    AdjustWindowRect(&wr, WS_OVERLAPPEDWINDOW, FALSE);
+    HWND hwnd = CreateWindowA("UPL_ES_GL3D",
+        "ELECTRONIC SENSATIONS 3D GPU (OpenGL + UPL+)",
+        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        CW_USEDEFAULT, CW_USEDEFAULT, wr.right - wr.left, wr.bottom - wr.top,
+        NULL, NULL, wc.hInstance, NULL);
+    if (!hwnd) return 2;
+
+    HDC hdc = GetDC(hwnd);
+    PIXELFORMATDESCRIPTOR pfd; memset(&pfd, 0, sizeof(pfd));
+    pfd.nSize = sizeof(pfd); pfd.nVersion = 1;
+    pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+    pfd.iPixelType = PFD_TYPE_RGBA; pfd.cColorBits = 32; pfd.cDepthBits = 24;
+    int pf = ChoosePixelFormat(hdc, &pfd);
+    SetPixelFormat(hdc, pf, &pfd);
+    HGLRC hrc = p_wglCreateContext(hdc);
+    p_wglMakeCurrent(hdc, hrc);
+
+    HFONT font = CreateFontA(20, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, ANSI_CHARSET,
+                             OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                             FF_MODERN | FIXED_PITCH, "Consolas");
+    SelectObject(hdc, font);
+    g_font_base = p_glGenLists(256);
+    p_wglUseFontBitmapsA(hdc, 0, 255, g_font_base);
+
+    audio_init();
+    audio_play(g_track_idx);
+
+    DWORD prev_t = GetTickCount();
+    float time_s = 0.0f;
+
+    while (g_running) {
+        MSG msg;
+        while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+        DWORD now = GetTickCount();
+        float dt = (float)(now - prev_t) * 0.001f;
+        if (dt > 0.05f) dt = 0.05f;
+        if (dt < 0.001f) dt = 0.001f;
+        prev_t = now; time_s += dt;
+
+        g_beat_ph = fmodf(g_beat_ph + dt * 2.133f, 1.0f);
+        if (g_shake > 0.0f) { g_shake -= dt * 3.0f; if (g_shake < 0.0f) g_shake = 0.0f; }
+        if (g_flash > 0.0f) { g_flash -= dt * 3.2f; if (g_flash < 0.0f) g_flash = 0.0f; }
+        if (g_air_banner > 0.0f) g_air_banner -= dt;
+        if (g_beat_banner > 0.0f) g_beat_banner -= dt;
+
+        for (int i = 0; i < MAX_SPARKS; ++i) {
+            if (g_sparks[i].life > 0.0f) {
+                g_sparks[i].x += g_sparks[i].vx * dt;
+                g_sparks[i].y += g_sparks[i].vy * dt;
+                g_sparks[i].z += g_sparks[i].vz * dt;
+                g_sparks[i].vy -= 18.0f * dt;
+                g_sparks[i].life -= dt;
+            }
+        }
+
+        int m_down = g_keys['M'];
+        if (m_down && !g_m_was) { g_track_idx = (g_track_idx + 1) % NUM_TRACKS; audio_play(g_track_idx); }
+        g_m_was = m_down;
+
+        if (g_state == STATE_INTRO) {
+            g_pos_z += 12.0f * dt;
+            int clk = g_mclk; g_mclk = 0;
+            int hov = (abs(g_mx - g_win_w / 2) < 130 && g_my > g_win_h / 2 + 20 && g_my < g_win_h / 2 + 86);
+            if ((clk && hov) || g_keys[VK_RETURN] || g_keys[VK_SPACE]) {
+                g_state = STATE_SELECT; g_keys[VK_RETURN] = 0; g_keys[VK_SPACE] = 0;
+            }
+        } else if (g_state == STATE_SELECT) {
+            g_pos_z += 6.0f * dt;
+            if (g_keys[VK_LEFT] || g_keys['A']) { g_ship_idx = (g_ship_idx + 2) % 3; g_keys[VK_LEFT] = 0; g_keys['A'] = 0; }
+            if (g_keys[VK_RIGHT] || g_keys['D']) { g_ship_idx = (g_ship_idx + 1) % 3; g_keys[VK_RIGHT] = 0; g_keys['D'] = 0; }
+            int clk = g_mclk; g_mclk = 0;
+            if (clk) {
+                if (g_my < g_win_h - 130) {
+                    if (g_mx < g_win_w / 3) g_ship_idx = 0;
+                    else if (g_mx < g_win_w * 2 / 3) g_ship_idx = 1;
+                    else g_ship_idx = 2;
+                } else {
+                    race_reset(); g_state = STATE_RACE;
+                }
+            }
+            if (g_keys[VK_RETURN] || g_keys[VK_SPACE]) { race_reset(); g_state = STATE_RACE; g_keys[VK_RETURN] = 0; g_keys[VK_SPACE] = 0; }
+        } else {
+            g_mclk = 0;
+            int c_down = g_keys['C'] || g_keys['V'];
+            if (c_down && !g_c_was) g_cockpit = !g_cockpit;
+            g_c_was = c_down;
+            int r_down = g_keys['R'];
+            if (r_down && !g_r_was) race_reset();
+            g_r_was = r_down;
+
+            if (!g_finished) {
+                const ShipDef *sd = &g_ships[g_ship_idx];
+                float max_s = g_boost_t > 0.0f ? (sd->max_speed * sd->boost_mul + 5.0f) : sd->max_speed;
+                if (g_keys['W'] || g_keys[VK_UP]) g_speed += sd->accel * dt;
+                else if (g_keys['S'] || g_keys[VK_DOWN]) g_speed -= 24.0f * dt;
+                else g_speed -= 5.0f * dt;
+                if (g_speed < 0.0f) g_speed = 0.0f;
+                if (g_speed > max_s) g_speed = max_s;
+
+                float st = 0.0f;
+                if (g_keys['A'] || g_keys[VK_LEFT]) st -= 1.0f;
+                if (g_keys['D'] || g_keys[VK_RIGHT]) st += 1.0f;
+                g_bank += (st - g_bank) * 9.0f * dt;
+                g_player_x += st * sd->steer_mul * dt * (g_speed / 16.0f + 0.35f);
+                int cur = (int)g_pos_z % NUM_SEGS;
+                if (g_player_x < -1.05f) { g_player_x = -1.05f; g_speed *= 0.90f; g_shake = 0.5f; spawn_sparks3d(-3.5f, -2.5f, -10.0f, 10, 1.0f, 0.85f, 0.2f); }
+                if (g_player_x >  1.05f) { g_player_x =  1.05f; g_speed *= 0.90f; g_shake = 0.5f; spawn_sparks3d( 3.5f, -2.5f, -10.0f, 10, 1.0f, 0.85f, 0.2f); }
+
+                if (g_segs[cur].jump && g_ship_y <= 0.1f && g_speed > 12.0f) {
+                    g_ship_vy = 16.0f + g_speed * 0.35f; g_air_banner = 1.1f; g_shake = 0.4f;
+                }
+                if (g_ship_y > 0.0f || g_ship_vy > 0.0f) {
+                    g_ship_y += g_ship_vy * dt; g_ship_vy -= 38.0f * dt;
+                    if (g_ship_y <= 0.0f) { g_ship_y = 0.0f; g_ship_vy = 0.0f; g_shake = 0.9f; spawn_sparks3d(0.0f, -3.2f, -10.5f, 18, 0.0f, 0.95f, 1.0f); }
+                }
+                if (g_keys[VK_SPACE]) {
+                    g_keys[VK_SPACE] = 0;
+                    if (g_beat_ph < 0.28f || g_beat_ph > 0.80f) {
+                        g_boost_t = 1.4f; g_beat_banner = 0.9f;
+                        if (g_speed < sd->max_speed + 6.0f) g_speed = sd->max_speed + 6.0f;
+                        g_shake = 0.35f;
+                    }
+                }
+                if (g_segs[cur].boost && g_ship_y < 1.5f) { g_boost_t = 1.2f; if (g_speed < sd->max_speed + 4.5f) g_speed = sd->max_speed + 4.5f; }
+                if (g_boost_t > 0.0f) g_boost_t -= dt;
+
+                uint32_t kmh = (uint32_t)(g_speed * 32.0f);
+                if (kmh > g_max_kmh) g_max_kmh = kmh;
+
+                g_pos_z += g_speed * dt * 1.25f;
+                for (int r = 0; r < NUM_RIVALS; ++r) {
+                    float gap = g_rivals[r].z - g_pos_z;
+                    float rs = g_rivals[r].base_spd;
+                    if (gap > 50.0f) rs *= 0.82f;
+                    else if (gap < -8.0f) rs *= 1.15f;
+                    g_rivals[r].z += rs * dt * 1.25f;
+                    g_rivals[r].x += sinf(time_s * 1.1f + g_rivals[r].phase) * 0.22f * dt;
+                    if (g_rivals[r].x < -0.78f) g_rivals[r].x = -0.78f;
+                    if (g_rivals[r].x >  0.78f) g_rivals[r].x =  0.78f;
+                    if (g_ship_y < 1.2f && fabsf(g_rivals[r].z - g_pos_z) < 1.8f && fabsf(g_rivals[r].x - g_player_x) < 0.28f) {
+                        float push = g_player_x < g_rivals[r].x ? -1.0f : 1.0f;
+                        g_player_x += push * 0.20f; g_rivals[r].x -= push * 0.24f;
+                        g_speed *= 0.88f; g_shake = 1.1f; g_flash = 0.85f;
+                        spawn_sparks3d(0.0f, -2.2f, -10.5f, 26, 1.0f, 0.45f, 0.12f);
+                    }
+                    if (g_rivals[r].z - g_pos_z < -24.0f) g_rivals[r].z = g_pos_z + 28.0f + (float)(r * 5);
+                }
+
+                if (g_pos_z >= (float)(NUM_SEGS * g_lap)) {
+                    g_lap++;
+                    if (g_lap > TOTAL_LAPS) {
+                        g_finished = 1; g_finish_ms = now - g_race_start;
+                        scores_save(g_finish_ms, g_max_kmh, (uint32_t)g_track_idx);
+                    }
+                }
+            }
+        }
+
+        render_gl(time_s);
+        SwapBuffers(hdc);
+        Sleep(8);
+    }
+
+    if (g_play_sound) g_play_sound(NULL, NULL, 0);
+    p_glDeleteLists(g_font_base, 256);
+    DeleteObject(font);
+    p_wglMakeCurrent(NULL, NULL);
+    p_wglDeleteContext(hrc);
+    ReleaseDC(hwnd, hdc);
+    DestroyWindow(hwnd);
+    return 0;
+}
+}
+
+pub fn main() -> i32 {
+    return er_gl_run();
+}
+

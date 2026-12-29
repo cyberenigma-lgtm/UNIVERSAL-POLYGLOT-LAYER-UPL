@@ -1,0 +1,116 @@
+// ============================================================================
+// LAB PRIVADO — UPL+ PURE F64 MATH (100% AUTONOMO, CERO embed, CERO <math.h>)
+// ============================================================================
+// Todas las funciones matematicas en IEEE-754 f64 escritas en sintaxis UPL+
+// pura: aptas incluso para bare-metal / WASM / kernels sin libm!
+// ============================================================================
+
+module math_pure;
+
+pub fn fabs_f64(x: f64) -> f64 {
+    if x < 0.0 { return -x; }
+    return x;
+}
+
+pub fn fmin_f64(a: f64, b: f64) -> f64 {
+    if a < b { return a; }
+    return b;
+}
+
+pub fn fmax_f64(a: f64, b: f64) -> f64 {
+    if a > b { return a; }
+    return b;
+}
+
+pub fn clamp_f64(x: f64, lo: f64, hi: f64) -> f64 {
+    if x < lo { return lo; }
+    if x > hi { return hi; }
+    return x;
+}
+
+// Newton-Raphson sqrt con reescalado binario para convergencia rapida en cualquier rango
+pub fn sqrt_f64(x: f64) -> f64 {
+    if x <= 0.0 { return 0.0; }
+    let mut v: f64 = x;
+    let mut scale: f64 = 1.0;
+    while v > 4.0 {
+        v = v * 0.25;
+        scale = scale * 2.0;
+    }
+    while v < 0.25 {
+        v = v * 4.0;
+        scale = scale * 0.5;
+    }
+    let mut g: f64 = 0.5 * (v + 1.0);
+    let mut i: i32 = 0;
+    while i < 7 {
+        g = 0.5 * (g + v / g);
+        i = i + 1;
+    }
+    return g * scale;
+}
+
+// Reduccion de rango a [-PI, PI] + polinomio de Taylor grado 11 (< 1e-8 error)
+pub fn sin_f64(x_in: f64) -> f64 {
+    let pi: f64 = 3.1415926535897932;
+    let tau: f64 = 6.2831853071795864;
+    let mut x: f64 = x_in;
+    while x > pi { x = x - tau; }
+    while x < -pi { x = x + tau; }
+    let x2: f64 = x * x;
+    let mut term: f64 = x;
+    let mut sum: f64 = x;
+    let mut k: i32 = 1;
+    while k <= 10 {
+        let d1: f64 = (2 * k) as f64;
+        let d2: f64 = (2 * k + 1) as f64;
+        term = -term * x2 / (d1 * d2);
+        sum = sum + term;
+        k = k + 1;
+    }
+    return sum;
+}
+
+pub fn cos_f64(x_in: f64) -> f64 {
+    return sin_f64(x_in + 1.5707963267948966);
+}
+
+// exp(x) mediante reduccion x = k * ln(2) + r o squaring directo (x < 0 comun en denoiser)
+pub fn exp_f64(x_in: f64) -> f64 {
+    let mut x: f64 = x_in;
+    if x < -40.0 { return 0.0; }
+    if x > 40.0 { x = 40.0; }
+    let mut neg: i32 = 0;
+    if x < 0.0 {
+        x = -x;
+        neg = 1;
+    }
+    let mut shifts: i32 = 0;
+    while x > 0.5 {
+        x = x * 0.5;
+        shifts = shifts + 1;
+    }
+    // Taylor de grado 8 en [0, 0.5]
+    let mut term: f64 = 1.0;
+    let mut sum: f64 = 1.0;
+    let mut k: i32 = 1;
+    while k <= 9 {
+        term = term * x / (k as f64);
+        sum = sum + term;
+        k = k + 1;
+    }
+    let mut s: i32 = 0;
+    while s < shifts {
+        sum = sum * sum;
+        s = s + 1;
+    }
+    if neg == 1 { return 1.0 / sum; }
+    return sum;
+}
+
+pub fn aces_f64(x: f64) -> f64 {
+    if x <= 0.0 { return 0.0; }
+    let v: f64 = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
+    return clamp_f64(v, 0.0, 1.0);
+}
+

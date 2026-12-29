@@ -1,0 +1,892 @@
+// ============================================================================
+// STARLIGHT VANGUARD (v2.0) - 3-Stage Sci-Fi Shoot-'em-up in UPL+ GPU
+// ============================================================================
+// Original IP & soundtrack: "Electronic Sensations" (11 master WAV tracks)
+// by Noxferion / Jose Manuel Moreno (read-only from album folder).
+//   - 3 DISTINCT STAGES with unique palette, parallax planet/city, OST & Boss:
+//       Stage 1: STARLIGHT HORIZON   -> Boss: IRON CITADEL
+//       Stage 2: VELVET NEBULA      -> Boss: CRIMSON VALKYRIE
+//       Stage 3: BEYOND THE GRAVITY -> Boss: HYPERION CORE
+//   - Circular energy shield, rotating Force Pod orb, shockwave explosions,
+//     detailed multi-facet player/enemy ships, plasma glow & star parallax
+//   - Persistent Top-5 leaderboard (sv_scores.dat) signed with hash_pure.upl
+// ============================================================================
+
+module starlight_vanguard;
+
+import "std_ext/hash_pure.upl";
+
+embed {
+#include <windows.h>
+#include <mmsystem.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <math.h>
+
+extern uint32_t crc32_init(void);
+extern uint32_t crc32_update_byte(uint32_t c, uint32_t b);
+extern uint32_t crc32_final(uint32_t c);
+
+typedef unsigned int   GLenum;
+typedef unsigned int   GLbitfield;
+typedef int            GLint;
+typedef int            GLsizei;
+typedef float          GLfloat;
+typedef double         GLdouble;
+typedef unsigned int   GLuint;
+
+#define GL_BLEND             0x0BE2
+#define GL_SRC_ALPHA         0x0302
+#define GL_ONE_MINUS_SRC_ALPHA 0x0303
+#define GL_ONE               0x0001
+#define GL_PROJECTION        0x1701
+#define GL_MODELVIEW         0x1700
+#define GL_COLOR_BUFFER_BIT  0x00004000
+#define GL_QUADS             0x0007
+#define GL_TRIANGLES         0x0004
+#define GL_TRIANGLE_FAN      0x0006
+#define GL_LINES             0x0001
+#define GL_LINE_LOOP         0x0002
+#define GL_UNSIGNED_BYTE     0x1401
+
+static HGLRC (WINAPI *p_wglCreateContext)(HDC);
+static BOOL  (WINAPI *p_wglMakeCurrent)(HDC, HGLRC);
+static BOOL  (WINAPI *p_wglDeleteContext)(HGLRC);
+static void  (WINAPI *p_glViewport)(GLint, GLint, GLsizei, GLsizei);
+static void  (WINAPI *p_glClearColor)(GLfloat, GLfloat, GLfloat, GLfloat);
+static void  (WINAPI *p_glClear)(GLbitfield);
+static void  (WINAPI *p_glEnable)(GLenum);
+static void  (WINAPI *p_glDisable)(GLenum);
+static void  (WINAPI *p_glBlendFunc)(GLenum, GLenum);
+static void  (WINAPI *p_glMatrixMode)(GLenum);
+static void  (WINAPI *p_glLoadIdentity)(void);
+static void  (WINAPI *p_glOrtho)(GLdouble, GLdouble, GLdouble, GLdouble, GLdouble, GLdouble);
+static void  (WINAPI *p_glBegin)(GLenum);
+static void  (WINAPI *p_glEnd)(void);
+static void  (WINAPI *p_glVertex2f)(GLfloat, GLfloat);
+static void  (WINAPI *p_glColor3f)(GLfloat, GLfloat, GLfloat);
+static void  (WINAPI *p_glColor4f)(GLfloat, GLfloat, GLfloat, GLfloat);
+static void  (WINAPI *p_glLineWidth)(GLfloat);
+static void  (WINAPI *p_glRasterPos2f)(GLfloat, GLfloat);
+static void  (WINAPI *p_glCallLists)(GLsizei, GLenum, const void*);
+static void  (WINAPI *p_glListBase)(GLuint);
+static GLuint (WINAPI *p_glGenLists)(GLsizei);
+static void  (WINAPI *p_glDeleteLists)(GLuint, GLsizei);
+static BOOL  (WINAPI *p_wglUseFontBitmapsA)(HDC, DWORD, DWORD, DWORD);
+
+static int gl_load(void) {
+    HMODULE m = LoadLibraryA("opengl32.dll");
+    if (!m) return 0;
+    #define GL_GET(n) p_##n = (void*)GetProcAddress(m, #n); if (!p_##n) return 0;
+    GL_GET(wglCreateContext); GL_GET(wglMakeCurrent); GL_GET(wglDeleteContext);
+    GL_GET(wglUseFontBitmapsA);
+    GL_GET(glViewport); GL_GET(glClearColor); GL_GET(glClear);
+    GL_GET(glEnable); GL_GET(glDisable); GL_GET(glBlendFunc);
+    GL_GET(glMatrixMode); GL_GET(glLoadIdentity); GL_GET(glOrtho);
+    GL_GET(glBegin); GL_GET(glEnd); GL_GET(glVertex2f);
+    GL_GET(glColor3f); GL_GET(glColor4f); GL_GET(glLineWidth);
+    GL_GET(glRasterPos2f); GL_GET(glCallLists); GL_GET(glListBase);
+    GL_GET(glGenLists); GL_GET(glDeleteLists);
+    #undef GL_GET
+    return 1;
+}
+
+typedef BOOL (WINAPI *PlaySoundAFn)(LPCSTR, HMODULE, DWORD);
+static PlaySoundAFn g_play_sound = NULL;
+static const char *g_album_dir = "assets\\";
+#define NUM_TRACKS 11
+static const char *g_track_files[NUM_TRACKS] = {
+    "Starlight Horizon.wav", "Velvet Nebula.wav", "Beyond the Gravity.wav",
+    "Midnight Pulse.wav", "Crystal Skies.wav", "Kingdom of Light.wav",
+    "Fading into Dawn.wav", "AERIS REMEMBER.wav", "WINGS OF TOMORROW.wav",
+    "Essence of the Sky.wav", "Essence of the Skyline (Remastered).wav"
+};
+static const char *g_track_names[NUM_TRACKS] = {
+    "STARLIGHT HORIZON", "VELVET NEBULA", "BEYOND THE GRAVITY",
+    "MIDNIGHT PULSE", "CRYSTAL SKIES", "KINGDOM OF LIGHT",
+    "FADING INTO DAWN", "AERIS REMEMBER", "WINGS OF TOMORROW",
+    "ESSENCE OF THE SKY", "ESSENCE OF THE SKYLINE"
+};
+static void audio_init(void) {
+    HMODULE m = LoadLibraryA("winmm.dll");
+    if (m) g_play_sound = (PlaySoundAFn)GetProcAddress(m, "PlaySoundA");
+}
+static void audio_play(int idx) {
+    if (!g_play_sound) return;
+    char path[512];
+    snprintf(path, sizeof(path), "%s%s", g_album_dir, g_track_files[idx]);
+    g_play_sound(NULL, NULL, 0);
+    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return; /* silent fallback */
+    g_play_sound(path, NULL, SND_FILENAME | SND_ASYNC | SND_LOOP | SND_NODEFAULT);
+}
+
+/* ---- Leaderboard CRC32 ---- */
+#define MAX_SCORES 10
+typedef struct { char pilot[16]; uint32_t score, wave, stage; } SvScore;
+typedef struct { uint32_t magic, count; SvScore e[MAX_SCORES]; uint32_t crc; } SvFile;
+static SvFile g_scores;
+
+static uint32_t sv_crc(const SvFile *sf) {
+    const uint8_t *p = (const uint8_t*)sf;
+    size_t len = (size_t)((const uint8_t*)&sf->crc - p);
+    uint32_t c = crc32_init();
+    for (size_t i = 0; i < len; ++i) c = crc32_update_byte(c, (uint32_t)p[i]);
+    return crc32_final(c);
+}
+static void sv_load(void) {
+    memset(&g_scores, 0, sizeof(g_scores));
+    g_scores.magic = 0x53563230u;
+    FILE *f = fopen("sv_scores.dat", "rb");
+    if (!f) return;
+    SvFile t;
+    if (fread(&t, 1, sizeof(t), f) == sizeof(t) && t.magic == 0x53563230u && t.count <= MAX_SCORES && t.crc == sv_crc(&t))
+        g_scores = t;
+    fclose(f);
+}
+static void sv_save(uint32_t score, uint32_t wave, uint32_t stage) {
+    SvScore ne; memset(&ne, 0, sizeof(ne));
+    strncpy(ne.pilot, "NOXFERION", 15); ne.score = score; ne.wave = wave; ne.stage = stage;
+    int pos = (int)g_scores.count;
+    for (uint32_t i = 0; i < g_scores.count; ++i)
+        if (score > g_scores.e[i].score) { pos = (int)i; break; }
+    if (pos < MAX_SCORES) {
+        if (g_scores.count < MAX_SCORES) g_scores.count++;
+        for (int i = (int)g_scores.count - 1; i > pos; --i) g_scores.e[i] = g_scores.e[i - 1];
+        g_scores.e[pos] = ne;
+    }
+    g_scores.crc = sv_crc(&g_scores);
+    FILE *f = fopen("sv_scores.dat", "wb");
+    if (f) { fwrite(&g_scores, 1, sizeof(g_scores), f); fclose(f); }
+}
+
+/* ---- Definicion de las 3 FASES distintas ---- */
+typedef struct {
+    const char *title, *boss_name;
+    int track_idx;
+    float top_r, top_g, top_b;
+    float bot_r, bot_g, bot_b;
+    float acc_r, acc_g, acc_b;
+    float pl_r,  pl_g,  pl_b;
+    float boss_hp;
+} StageDef;
+
+static const StageDef g_stages[3] = {
+    { "STAGE 1: STARLIGHT HORIZON",  "IRON CITADEL",      0, 0.02f,0.03f,0.14f,  0.08f,0.05f,0.32f,  0.00f,0.96f,1.00f,  0.18f,0.68f,1.00f,  750.0f },
+    { "STAGE 2: VELVET NEBULA",      "CRIMSON VALKYRIE",  1, 0.10f,0.02f,0.12f,  0.34f,0.05f,0.22f,  1.00f,0.28f,0.82f,  0.96f,0.24f,0.58f, 1050.0f },
+    { "STAGE 3: BEYOND THE GRAVITY", "HYPERION CORE",     2, 0.06f,0.04f,0.08f,  0.26f,0.16f,0.04f,  1.00f,0.82f,0.20f,  1.00f,0.62f,0.18f, 1400.0f }
+};
+
+#define VW 1280.0f
+#define VH 720.0f
+#define ST_INTRO 0
+#define ST_PLAY  1
+#define ST_CLEAR 2
+#define ST_WIN   3
+#define ST_OVER  4
+
+typedef struct { float x, y, vx, vy, w, h, life; int beam; } Bullet;
+typedef struct { float x, y, vx, vy, hp, max_hp, ph; int kind, active; float fire_t; } Enemy;
+typedef struct { float x, y, vx, vy, life, max_life, r, g, b, sz; } Part;
+typedef struct { float x, y, r, max_r, life, cr, cg, cb; } Ring;
+typedef struct { float x, y, vx; int kind, active; } Pickup;
+typedef struct { float x, y, spd, sz; int layer; } Star;
+typedef struct { float x, y, r, spd, rot; } Asteroid;
+
+#define MAX_PB 110
+#define MAX_EB 120
+#define MAX_EN 36
+#define MAX_PT 260
+#define MAX_RG 24
+#define MAX_PK 14
+#define MAX_ST 140
+#define MAX_AS 14
+
+static Bullet   g_pb[MAX_PB], g_eb[MAX_EB];
+static Enemy    g_en[MAX_EN];
+static Part     g_pt[MAX_PT];
+static Ring     g_rg[MAX_RG];
+static Pickup   g_pk[MAX_PK];
+static Star     g_st[MAX_ST];
+static Asteroid g_as[MAX_AS];
+
+static int g_win_w = 1280, g_win_h = 720, g_running = 1, g_keys[256];
+static int g_mx = 0, g_my = 0, g_mclk = 0;
+static int g_state = ST_INTRO, g_track_idx = 0;
+static int g_m_was = 0, g_q_was = 0, g_sp_was = 0;
+static GLuint g_font_base = 0;
+
+static float g_px = 180.0f, g_py = 360.0f, g_tilt = 0.0f;
+static float g_shield = 100.0f, g_charge = 0.0f, g_fire_cd = 0.0f;
+static int g_has_pod = 1, g_pod_front = 1, g_tri_lvl = 0;
+static uint32_t g_score = 0;
+static int g_stage = 0, g_wave = 1, g_boss_active = 0;
+static float g_banner_t = 0.0f, g_shake = 0.0f, g_flash = 0.0f, g_bg_scroll = 0.0f;
+static float g_boss_x = 1060.0f, g_boss_y = 360.0f, g_boss_hp = 750.0f, g_boss_max = 750.0f, g_boss_t = 0.0f, g_boss_ft = 0.0f;
+
+static void rect(float x, float y, float w, float h, float r, float g, float b, float a) {
+    p_glColor4f(r, g, b, a);
+    p_glBegin(GL_QUADS);
+    p_glVertex2f(x, y); p_glVertex2f(x + w, y); p_glVertex2f(x + w, y + h); p_glVertex2f(x, y + h);
+    p_glEnd();
+}
+static void draw_circle(float cx, float cy, float r, int segs, float cr, float cg, float cb, float a) {
+    p_glColor4f(cr, cg, cb, a);
+    p_glBegin(GL_TRIANGLE_FAN);
+    p_glVertex2f(cx, cy);
+    for (int i = 0; i <= segs; ++i) {
+        float ang = (float)i / (float)segs * 6.2831853f;
+        p_glVertex2f(cx + cosf(ang) * r, cy + sinf(ang) * r);
+    }
+    p_glEnd();
+}
+static void draw_ring_outline(float cx, float cy, float r, int segs, float cr, float cg, float cb, float a) {
+    p_glColor4f(cr, cg, cb, a);
+    p_glBegin(GL_LINE_LOOP);
+    for (int i = 0; i < segs; ++i) {
+        float ang = (float)i / (float)segs * 6.2831853f;
+        p_glVertex2f(cx + cosf(ang) * r, cy + sinf(ang) * r);
+    }
+    p_glEnd();
+}
+static void draw_txt(float x, float y, const char *s, float r, float g, float b) {
+    p_glColor3f(r, g, b); p_glRasterPos2f(x, y);
+    p_glListBase(g_font_base);
+    p_glCallLists((GLsizei)strlen(s), GL_UNSIGNED_BYTE, s);
+}
+
+static void spawn_pt(float x, float y, int n, float r, float g, float b, float spd) {
+    for (int k = 0; k < n; ++k) {
+        for (int i = 0; i < MAX_PT; ++i) {
+            if (g_pt[i].life <= 0.0f) {
+                float a = (float)(rand() % 628) * 0.01f;
+                float s = spd * (0.3f + (float)(rand() % 100) * 0.01f);
+                g_pt[i].x = x; g_pt[i].y = y;
+                g_pt[i].vx = cosf(a) * s; g_pt[i].vy = sinf(a) * s;
+                g_pt[i].max_life = 0.25f + (float)(rand() % 45) * 0.01f;
+                g_pt[i].life = g_pt[i].max_life;
+                g_pt[i].r = r; g_pt[i].g = g; g_pt[i].b = b;
+                g_pt[i].sz = 2.0f + (float)(rand() % 5);
+                break;
+            }
+        }
+    }
+}
+static void spawn_rg(float x, float y, float max_r, float r, float g, float b) {
+    for (int i = 0; i < MAX_RG; ++i) {
+        if (g_rg[i].life <= 0.0f) {
+            g_rg[i].x = x; g_rg[i].y = y; g_rg[i].r = 6.0f; g_rg[i].max_r = max_r;
+            g_rg[i].life = 0.35f; g_rg[i].cr = r; g_rg[i].cg = g; g_rg[i].cb = b;
+            return;
+        }
+    }
+}
+static void spawn_pb(float x, float y, float vx, float vy, float w, float h, int beam) {
+    for (int i = 0; i < MAX_PB; ++i) {
+        if (g_pb[i].life <= 0.0f) {
+            g_pb[i].x = x; g_pb[i].y = y; g_pb[i].vx = vx; g_pb[i].vy = vy;
+            g_pb[i].w = w; g_pb[i].h = h; g_pb[i].life = 2.0f; g_pb[i].beam = beam;
+            return;
+        }
+    }
+}
+static void spawn_eb(float x, float y, float vx, float vy) {
+    for (int i = 0; i < MAX_EB; ++i) {
+        if (g_eb[i].life <= 0.0f) {
+            g_eb[i].x = x; g_eb[i].y = y; g_eb[i].vx = vx; g_eb[i].vy = vy;
+            g_eb[i].life = 4.5f;
+            return;
+        }
+    }
+}
+static void spawn_pk(float x, float y, int kind) {
+    for (int i = 0; i < MAX_PK; ++i) {
+        if (!g_pk[i].active) {
+            g_pk[i].x = x; g_pk[i].y = y; g_pk[i].vx = -105.0f;
+            g_pk[i].kind = kind; g_pk[i].active = 1;
+            return;
+        }
+    }
+}
+
+static void spawn_wave(int w) {
+    int count = 6 + w * 2 + g_stage * 2;
+    if (count > 18) count = 18;
+    for (int i = 0; i < count; ++i) {
+        for (int s = 0; s < MAX_EN; ++s) {
+            if (!g_en[s].active) {
+                g_en[s].active = 1;
+                g_en[s].x = VW + 60.0f + (float)i * 76.0f;
+                g_en[s].y = 130.0f + (float)((i * 103 + g_stage * 60) % 460);
+                g_en[s].vx = -(155.0f + (float)w * 20.0f + (float)g_stage * 22.0f);
+                g_en[s].kind = (i % 4 == 0) ? 2 : ((i % 3 == 0) ? 1 : 0);
+                g_en[s].max_hp = g_en[s].kind == 1 ? 75.0f : (g_en[s].kind == 2 ? 42.0f : 24.0f);
+                g_en[s].hp = g_en[s].max_hp;
+                g_en[s].ph = (float)i * 0.85f;
+                g_en[s].fire_t = 0.7f + (float)(i % 4) * 0.42f;
+                break;
+            }
+        }
+    }
+}
+
+static void bg_init(void) {
+    for (int i = 0; i < MAX_ST; ++i) {
+        int l = i % 3;
+        g_st[i].layer = l; g_st[i].x = (float)(rand() % 1280); g_st[i].y = (float)(rand() % 720);
+        g_st[i].spd = l == 0 ? 70.0f : (l == 1 ? 165.0f : 320.0f);
+        g_st[i].sz  = l == 0 ? 1.5f : (l == 1 ? 2.4f : 3.2f);
+    }
+    for (int i = 0; i < MAX_AS; ++i) {
+        g_as[i].x = (float)(rand() % 1280);
+        g_as[i].y = 100.0f + (float)(rand() % 520);
+        g_as[i].r = 16.0f + (float)(rand() % 30);
+        g_as[i].spd = 45.0f + (float)(rand() % 85);
+        g_as[i].rot = (float)(rand() % 628) * 0.01f;
+    }
+}
+
+static void start_stage(int st_idx, int keep_score) {
+    memset(g_pb, 0, sizeof(g_pb)); memset(g_eb, 0, sizeof(g_eb));
+    memset(g_en, 0, sizeof(g_en)); memset(g_pt, 0, sizeof(g_pt));
+    memset(g_rg, 0, sizeof(g_rg)); memset(g_pk, 0, sizeof(g_pk));
+    g_stage = st_idx % 3;
+    g_track_idx = g_stages[g_stage].track_idx;
+    audio_play(g_track_idx);
+    if (!keep_score) { g_score = 0; g_shield = 100.0f; g_tri_lvl = 0; }
+    else { g_shield = 100.0f; }
+    g_px = 180.0f; g_py = 360.0f; g_charge = 0.0f; g_has_pod = 1;
+    g_wave = 1; g_boss_active = 0; g_banner_t = 2.6f;
+    g_boss_max = g_stages[g_stage].boss_hp;
+    g_boss_hp = g_boss_max; g_boss_x = VW + 180.0f; g_boss_y = 360.0f;
+    spawn_wave(1);
+}
+
+/* ---- Dibujo de fondo con planeta anillado, asteroides y estaciones ---- */
+static void draw_background(float time_s) {
+    const StageDef *sd = &g_stages[g_stage];
+    p_glBegin(GL_QUADS);
+    p_glColor3f(sd->top_r, sd->top_g, sd->top_b); p_glVertex2f(0, 0); p_glVertex2f(VW, 0);
+    p_glColor3f(sd->bot_r, sd->bot_g, sd->bot_b); p_glVertex2f(VW, VH); p_glVertex2f(0, VH);
+    p_glEnd();
+
+    /* Planeta gigante con anillos en paralaje */
+    float px = 980.0f - fmodf(g_bg_scroll * 0.05f, 1500.0f) + 220.0f;
+    float py = 240.0f + (float)g_stage * 60.0f;
+    float pr = 115.0f;
+    p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    draw_circle(px, py, pr + 26.0f, 36, sd->pl_r, sd->pl_g, sd->pl_b, 0.16f);
+    p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    draw_circle(px, py, pr, 36, sd->pl_r * 0.45f, sd->pl_g * 0.45f, sd->pl_b * 0.55f, 0.95f);
+    draw_circle(px - 22.0f, py - 24.0f, pr * 0.72f, 28, sd->pl_r, sd->pl_g, sd->pl_b, 0.45f);
+    p_glLineWidth(3.0f);
+    draw_ring_outline(px, py, pr * 1.45f, 44, sd->acc_r, sd->acc_g, sd->acc_b, 0.45f);
+    p_glLineWidth(1.5f);
+
+    /* Estrellas multicapa */
+    for (int i = 0; i < MAX_ST; ++i) {
+        float c = g_st[i].layer == 0 ? 0.38f : (g_st[i].layer == 1 ? 0.72f : 1.0f);
+        rect(g_st[i].x, g_st[i].y, g_st[i].sz * 2.2f, g_st[i].sz, c * 0.85f, c * 0.95f, c, 0.95f);
+    }
+
+    /* Asteroides facetados en profundidad */
+    for (int i = 0; i < MAX_AS; ++i) {
+        float ax = g_as[i].x, ay = g_as[i].y, ar = g_as[i].r;
+        p_glBegin(GL_TRIANGLE_FAN);
+        p_glColor4f(0.18f, 0.20f, 0.30f, 0.45f);
+        p_glVertex2f(ax, ay);
+        for (int k = 0; k <= 7; ++k) {
+            float ang = g_as[i].rot + (float)k / 7.0f * 6.2831853f;
+            float rr = ar * (k & 1 ? 0.82f : 1.08f);
+            p_glColor4f(0.08f, 0.09f, 0.16f, 0.45f);
+            p_glVertex2f(ax + cosf(ang) * rr, ay + sinf(ang) * rr);
+        }
+        p_glEnd();
+    }
+
+    /* Franjas orbitales superior e inferior (sensacion de corredor espacial!) */
+    for (int x = -((int)g_bg_scroll % 90); x < (int)VW + 90; x += 90) {
+        rect((float)x, 0, 56, 20, 0.06f, 0.08f, 0.18f, 0.85f);
+        rect((float)x + 12, 16, 32, 3, sd->acc_r, sd->acc_g, sd->acc_b, 0.75f);
+        rect((float)x, VH - 20, 56, 20, 0.06f, 0.08f, 0.18f, 0.85f);
+        rect((float)x + 12, VH - 19, 32, 3, sd->acc_r, sd->acc_g, sd->acc_b, 0.75f);
+    }
+    (void)time_s;
+}
+
+static void draw_player(float x, float y, float time_s) {
+    float t = g_tilt * 5.0f;
+    /* Estela plasma + halo turbina */
+    p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    float fl = 36.0f + sinf(time_s * 42.0f) * 9.0f;
+    draw_circle(x - 24, y, 16.0f, 16, 0.0f, 0.88f, 1.0f, 0.42f);
+    p_glBegin(GL_TRIANGLES);
+    p_glColor4f(0.25f, 1.0f, 1.0f, 0.95f);
+    p_glVertex2f(x - 24, y - 8); p_glVertex2f(x - 24, y + 8);
+    p_glColor4f(0.0f, 0.55f, 1.0f, 0.0f);
+    p_glVertex2f(x - 24 - fl, y);
+    p_glEnd();
+
+    /* Chasis multicapa esculpido */
+    p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    p_glBegin(GL_TRIANGLES);
+    /* Ala sup */
+    p_glColor3f(0.18f, 0.75f, 1.0f);
+    p_glVertex2f(x + 38, y); p_glVertex2f(x - 26, y - 22 + t); p_glVertex2f(x - 14, y);
+    /* Ala inf */
+    p_glColor3f(0.07f, 0.42f, 0.84f);
+    p_glVertex2f(x + 38, y); p_glVertex2f(x - 14, y); p_glVertex2f(x - 26, y + 22 + t);
+    /* Panel brillo superior */
+    p_glColor3f(0.75f, 0.96f, 1.0f);
+    p_glVertex2f(x + 30, y); p_glVertex2f(x - 14, y - 8 + t * 0.4f); p_glVertex2f(x - 8, y);
+    /* Cabina de cristal oscura */
+    p_glColor3f(0.06f, 0.22f, 0.46f);
+    p_glVertex2f(x + 18, y); p_glVertex2f(x - 4, y - 7); p_glVertex2f(x - 4, y + 6);
+    p_glEnd();
+    /* Reflejo especular cabina + bordes neon */
+    p_glLineWidth(2.0f);
+    p_glBegin(GL_LINES);
+    p_glColor3f(0.0f, 1.0f, 1.0f);
+    p_glVertex2f(x - 26, y - 22 + t); p_glVertex2f(x + 38, y);
+    p_glVertex2f(x - 26, y + 22 + t); p_glVertex2f(x + 38, y);
+    p_glColor3f(1.0f, 1.0f, 1.0f);
+    p_glVertex2f(x + 14, y - 1); p_glVertex2f(x - 1, y - 5);
+    p_glEnd();
+    p_glLineWidth(1.5f);
+
+    /* Escudo circular real con glow giratorio */
+    if (g_shield > 0.0f) {
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        draw_circle(x + 4, y, 39.0f, 28, 0.0f, 0.92f, 1.0f, 0.08f + (g_shield / 100.0f) * 0.08f);
+        draw_ring_outline(x + 4, y, 39.0f, 28, 0.2f, 1.0f, 1.0f, 0.45f);
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
+
+    /* Carga WAVE BEAM en morro */
+    if (g_charge > 0.12f) {
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        draw_circle(x + 38, y, 10.0f + g_charge * 18.0f + sinf(time_s * 30.0f) * 2.5f, 18, 0.25f, 1.0f, 1.0f, 0.72f);
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
+
+    /* FORCE POD esferico giratorio */
+    if (g_has_pod) {
+        float px = g_pod_front ? (x + 62.0f) : (x - 62.0f);
+        float py = y + sinf(time_s * 7.5f) * 4.5f;
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        draw_circle(px, py, 20.0f, 18, 1.0f, 0.72f, 0.15f, 0.42f);
+        draw_ring_outline(px, py, 16.0f + sinf(time_s * 12.0f) * 2.0f, 18, 1.0f, 0.95f, 0.45f, 0.90f);
+        draw_circle(px, py, 10.0f, 16, 1.0f, 0.92f, 0.45f, 1.0f);
+        draw_circle(px, py, 5.0f, 12, 1.0f, 1.0f, 1.0f, 1.0f);
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
+}
+
+static void draw_enemy(const Enemy *e, float time_s) {
+    float x = e->x, y = e->y;
+    if (e->kind == 0) {
+        /* Interceptor agil en V con motor neon */
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        draw_circle(x + 22, y, 11.0f, 12, 1.0f, 0.2f, 0.75f, 0.5f);
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        p_glBegin(GL_TRIANGLES);
+        p_glColor3f(1.0f, 0.22f, 0.72f);
+        p_glVertex2f(x - 28, y); p_glVertex2f(x + 20, y - 18); p_glVertex2f(x + 12, y);
+        p_glColor3f(0.65f, 0.08f, 0.45f);
+        p_glVertex2f(x - 28, y); p_glVertex2f(x + 12, y); p_glVertex2f(x + 20, y + 18);
+        p_glColor3f(1.0f, 0.85f, 0.4f);
+        p_glVertex2f(x - 10, y); p_glVertex2f(x + 6, y - 5); p_glVertex2f(x + 6, y + 5);
+        p_glEnd();
+    } else if (e->kind == 1) {
+        /* Gunship hexagonal blindado con nucleo brillante */
+        draw_circle(x, y, 26.0f, 6, 0.36f, 0.16f, 0.12f, 1.0f);
+        draw_ring_outline(x, y, 26.0f, 6, 1.0f, 0.55f, 0.15f, 0.95f);
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        draw_circle(x - 6, y, 10.0f + sinf(time_s * 12.0f) * 2.0f, 12, 1.0f, 0.78f, 0.22f, 0.9f);
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    } else {
+        /* Drone orbital con anillo giratorio */
+        draw_circle(x, y, 18.0f, 16, 0.18f, 0.24f, 0.42f, 1.0f);
+        draw_ring_outline(x, y, 22.0f, 12, 0.0f, 0.96f, 1.0f, 0.9f);
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        draw_circle(x, y, 8.0f, 12, 0.0f, 1.0f, 0.95f, 0.95f);
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
+}
+
+static void draw_boss(float x, float y, float time_s) {
+    const StageDef *sd = &g_stages[g_stage];
+    float pulse = 0.75f + sinf(time_s * 8.0f) * 0.25f;
+    /* Coraza multicapa del jefe */
+    draw_circle(x, y, 118.0f, 8, 0.14f, 0.10f, 0.24f, 1.0f);
+    draw_ring_outline(x, y, 118.0f, 8, sd->acc_r, sd->acc_g, sd->acc_b, 0.95f);
+    draw_circle(x - 24, y, 76.0f, 6, 0.24f, 0.14f, 0.36f, 1.0f);
+    /* Mandibulas mecanicas */
+    p_glBegin(GL_TRIANGLES);
+    p_glColor3f(sd->pl_r * 0.6f, sd->pl_g * 0.6f, sd->pl_b * 0.6f);
+    p_glVertex2f(x - 140, y - 92); p_glVertex2f(x + 20, y - 130); p_glVertex2f(x + 20, y - 56);
+    p_glVertex2f(x - 140, y + 92); p_glVertex2f(x + 20, y + 56);  p_glVertex2f(x + 20, y + 130);
+    p_glEnd();
+    /* Reactor central incandescente */
+    p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    draw_circle(x - 36, y, 52.0f * pulse, 24, sd->acc_r, sd->acc_g, sd->acc_b, 0.65f);
+    draw_circle(x - 36, y, 26.0f, 18, 1.0f, 1.0f, 0.95f, 0.95f);
+    p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+}
+
+static void render_frame(float time_s) {
+    p_glViewport(0, 0, g_win_w, g_win_h);
+    p_glClear(GL_COLOR_BUFFER_BIT);
+    p_glEnable(GL_BLEND);
+    p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    p_glMatrixMode(GL_PROJECTION); p_glLoadIdentity();
+    float shx = g_shake > 0.0f ? (float)((rand() % 11) - 5) * g_shake * 1.6f : 0.0f;
+    float shy = g_shake > 0.0f ? (float)((rand() % 11) - 5) * g_shake * 1.6f : 0.0f;
+    p_glOrtho(shx, VW + shx, VH + shy, shy, -1.0, 1.0);
+    p_glMatrixMode(GL_MODELVIEW); p_glLoadIdentity();
+
+    draw_background(time_s);
+
+    if (g_state == ST_INTRO) {
+        draw_player(340.0f, 360.0f + sinf(time_s * 3.0f) * 14.0f, time_s);
+        draw_txt(440, 195, "STARLIGHT  VANGUARD  v2.0", 0.0f, 0.98f, 1.0f);
+        draw_txt(440, 232, "3 FASES  +  3 JEFES  +  POD  +  WAVE BEAM", 1.0f, 0.35f, 0.85f);
+        draw_txt(440, 266, "OST: ELECTRONIC SENSATIONS (NOXFERION)", 0.84f, 0.93f, 1.0f);
+        int hov = (abs(g_mx - g_win_w / 2) < 130 && g_my > g_win_h / 2 + 20 && g_my < g_win_h / 2 + 86);
+        rect(VW * 0.5f - 130, VH * 0.5f + 20, 260, 62, hov ? 0.0f : 0.08f, hov ? 0.95f : 0.16f, hov ? 1.0f : 0.38f, 0.95f);
+        draw_txt(VW * 0.5f - 32, VH * 0.5f + 57, "JUGAR", hov ? 0.02f : 0.0f, hov ? 0.05f : 0.96f, hov ? 0.12f : 1.0f);
+        return;
+    }
+
+    draw_player(g_px, g_py, time_s);
+    for (int i = 0; i < MAX_EN; ++i) if (g_en[i].active) draw_enemy(&g_en[i], time_s);
+    if (g_boss_active) draw_boss(g_boss_x, g_boss_y, time_s);
+
+    /* Pickups esfericos */
+    for (int i = 0; i < MAX_PK; ++i) {
+        if (!g_pk[i].active) continue;
+        float pr = 14.0f;
+        float cr = g_pk[i].kind == 0 ? 1.0f : (g_pk[i].kind == 1 ? 0.0f : 0.25f);
+        float cg = g_pk[i].kind == 0 ? 0.85f : (g_pk[i].kind == 1 ? 0.98f : 1.0f);
+        float cb = g_pk[i].kind == 0 ? 0.20f : (g_pk[i].kind == 1 ? 1.0f : 0.45f);
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        draw_circle(g_pk[i].x, g_pk[i].y, pr + 6.0f, 16, cr, cg, cb, 0.4f);
+        draw_circle(g_pk[i].x, g_pk[i].y, pr, 16, cr, cg, cb, 0.95f);
+        p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
+
+    /* Disparos y ondas expansivas */
+    p_glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    for (int i = 0; i < MAX_PB; ++i) {
+        if (g_pb[i].life > 0.0f) {
+            if (g_pb[i].beam) {
+                rect(g_pb[i].x, g_pb[i].y - g_pb[i].h * 0.7f, g_pb[i].w, g_pb[i].h * 1.4f, 0.0f, 0.75f, 1.0f, 0.45f);
+                rect(g_pb[i].x, g_pb[i].y - g_pb[i].h * 0.35f, g_pb[i].w, g_pb[i].h * 0.7f, 0.85f, 1.0f, 1.0f, 0.98f);
+            } else {
+                rect(g_pb[i].x, g_pb[i].y - 5, g_pb[i].w + 6, 10, 0.0f, 0.75f, 1.0f, 0.4f);
+                rect(g_pb[i].x, g_pb[i].y - 2, g_pb[i].w, 4, 0.85f, 1.0f, 1.0f, 1.0f);
+            }
+        }
+    }
+    for (int i = 0; i < MAX_EB; ++i) {
+        if (g_eb[i].life > 0.0f) {
+            draw_circle(g_eb[i].x, g_eb[i].y, 9.0f, 10, 1.0f, 0.2f, 0.55f, 0.65f);
+            draw_circle(g_eb[i].x, g_eb[i].y, 4.5f, 10, 1.0f, 0.92f, 0.9f, 1.0f);
+        }
+    }
+    for (int i = 0; i < MAX_RG; ++i) {
+        if (g_rg[i].life > 0.0f) draw_ring_outline(g_rg[i].x, g_rg[i].y, g_rg[i].r, 24, g_rg[i].cr, g_rg[i].cg, g_rg[i].cb, g_rg[i].life * 2.5f);
+    }
+    for (int i = 0; i < MAX_PT; ++i) {
+        if (g_pt[i].life > 0.0f) draw_circle(g_pt[i].x, g_pt[i].y, g_pt[i].sz, 6, g_pt[i].r, g_pt[i].g, g_pt[i].b, g_pt[i].life / g_pt[i].max_life);
+    }
+    p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    if (g_flash > 0.0f) rect(0, 0, VW, VH, 1.0f, 0.3f, 0.2f, g_flash * 0.32f);
+
+    /* HUD */
+    const StageDef *sd = &g_stages[g_stage];
+    char buf[128];
+    rect(16, 26, 440, 56, 0.02f, 0.04f, 0.14f, 0.80f);
+    snprintf(buf, sizeof(buf), "SCORE %06u   STAGE %d/3   WAVE %d/3", g_score, g_stage + 1, g_wave);
+    draw_txt(26, 48, buf, sd->acc_r, sd->acc_g, sd->acc_b);
+    draw_txt(26, 70, "SHIELD", 0.78f, 0.92f, 1.0f);
+    rect(102, 58, 144, 12, 0.12f, 0.15f, 0.26f, 1.0f);
+    rect(102, 58, 144.0f * (g_shield / 100.0f), 12, 0.15f, 0.96f, 0.55f, 1.0f);
+    draw_txt(260, 70, "BEAM", 0.78f, 0.92f, 1.0f);
+    rect(314, 58, 124, 12, 0.12f, 0.15f, 0.26f, 1.0f);
+    rect(314, 58, 124.0f * g_charge, 12, 0.0f, 0.96f, 1.0f, 1.0f);
+
+    if (g_banner_t > 0.0f) {
+        draw_txt(VW * 0.5f - 140, 140, sd->title, sd->acc_r, sd->acc_g, sd->acc_b);
+    }
+    if (g_boss_active) {
+        rect(VW * 0.5f - 260, 28, 520, 24, 0.08f, 0.02f, 0.16f, 0.88f);
+        rect(VW * 0.5f - 254, 34, 508.0f * (g_boss_hp / g_boss_max), 12, sd->acc_r, sd->acc_g, sd->acc_b, 1.0f);
+        draw_txt(VW * 0.5f - 78, 70, sd->boss_name, sd->acc_r, sd->acc_g, sd->acc_b);
+    }
+
+    rect(16, VH - 50, 610, 24, 0.02f, 0.04f, 0.14f, 0.84f);
+    snprintf(buf, sizeof(buf), "OST: %s  [SPACE:FIRE/BEAM  Q:POD %s  M:TRACK]", g_track_names[g_track_idx], g_pod_front ? "FRONT" : "REAR");
+    draw_txt(24, VH - 33, buf, 0.82f, 0.95f, 1.0f);
+
+    if (g_state == ST_CLEAR) {
+        rect(VW * 0.5f - 200, VH * 0.5f - 60, 400, 120, 0.03f, 0.04f, 0.14f, 0.90f);
+        draw_txt(VW * 0.5f - 110, VH * 0.5f - 10, "STAGE CLEARED!", 0.0f, 1.0f, 0.90f);
+        draw_txt(VW * 0.5f - 135, VH * 0.5f + 26, "PULSA ENTER -> SIGUIENTE FASE", 1.0f, 0.88f, 0.35f);
+    } else if (g_state == ST_WIN || g_state == ST_OVER) {
+        rect(VW * 0.5f - 220, VH * 0.5f - 125, 440, 240, 0.03f, 0.04f, 0.14f, 0.92f);
+        draw_txt(VW * 0.5f - 95, VH * 0.5f - 85, g_state == ST_WIN ? "CAMPAIGN COMPLETE!" : "SHIP DESTROYED",
+                 g_state == ST_WIN ? 0.0f : 1.0f, g_state == ST_WIN ? 1.0f : 0.3f, g_state == ST_WIN ? 0.9f : 0.4f);
+        snprintf(buf, sizeof(buf), "SCORE: %u   STAGE %d/3", g_score, g_stage + 1);
+        draw_txt(VW * 0.5f - 98, VH * 0.5f - 54, buf, 1.0f, 0.88f, 0.35f);
+        int show = g_scores.count < 5 ? (int)g_scores.count : 5;
+        for (int i = 0; i < show; ++i) {
+            snprintf(buf, sizeof(buf), "%d. %s  %06u  S%u", i + 1, g_scores.e[i].pilot, g_scores.e[i].score, g_scores.e[i].stage);
+            draw_txt(VW * 0.5f - 120, VH * 0.5f - 20 + i * 24, buf, 0.92f, 0.96f, 1.0f);
+        }
+        draw_txt(VW * 0.5f - 95, VH * 0.5f + 98, "PULSA R PARA REINICIAR", 0.0f, 0.98f, 0.88f);
+    }
+}
+
+static LRESULT CALLBACK sv_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_CLOSE || msg == WM_DESTROY) { g_running = 0; PostQuitMessage(0); return 0; }
+    if (msg == WM_SIZE) { g_win_w = LOWORD(lp); g_win_h = HIWORD(lp); return 0; }
+    if (msg == WM_KEYDOWN) { if (wp < 256) g_keys[wp] = 1; if (wp == VK_ESCAPE) g_running = 0; return 0; }
+    if (msg == WM_KEYUP)   { if (wp < 256) g_keys[wp] = 0; return 0; }
+    if (msg == WM_MOUSEMOVE) { g_mx = (int)(short)LOWORD(lp); g_my = (int)(short)HIWORD(lp); return 0; }
+    if (msg == WM_LBUTTONDOWN) { g_mx = (int)(short)LOWORD(lp); g_my = (int)(short)HIWORD(lp); g_mclk = 1; return 0; }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+
+static int sv_run(void) {
+    if (!gl_load()) { MessageBoxA(NULL, "No se pudo cargar opengl32.dll", "Error", MB_OK); return 1; }
+    srand(GetTickCount()); bg_init(); sv_load();
+    audio_init(); audio_play(0);
+
+    WNDCLASSA wc; memset(&wc, 0, sizeof(wc));
+    wc.style = CS_OWNDC; wc.lpfnWndProc = sv_proc; wc.hInstance = GetModuleHandleA(NULL);
+    wc.lpszClassName = "UPL_StarlightVanguardV2"; wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
+    RegisterClassA(&wc);
+
+    RECT wr = { 0, 0, 1280, 720 };
+    AdjustWindowRect(&wr, WS_OVERLAPPEDWINDOW, FALSE);
+    HWND hwnd = CreateWindowA("UPL_StarlightVanguardV2",
+        "STARLIGHT VANGUARD v2.0 (3 Stages - UPL+ GPU)",
+        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        CW_USEDEFAULT, CW_USEDEFAULT, wr.right - wr.left, wr.bottom - wr.top,
+        NULL, NULL, wc.hInstance, NULL);
+    if (!hwnd) return 2;
+
+    HDC hdc = GetDC(hwnd);
+    PIXELFORMATDESCRIPTOR pfd; memset(&pfd, 0, sizeof(pfd));
+    pfd.nSize = sizeof(pfd); pfd.nVersion = 1;
+    pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+    pfd.iPixelType = PFD_TYPE_RGBA; pfd.cColorBits = 32;
+    SetPixelFormat(hdc, ChoosePixelFormat(hdc, &pfd), &pfd);
+    HGLRC hrc = p_wglCreateContext(hdc);
+    p_wglMakeCurrent(hdc, hrc);
+
+    HFONT font = CreateFontA(20, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, ANSI_CHARSET,
+                             OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                             FF_MODERN | FIXED_PITCH, "Consolas");
+    SelectObject(hdc, font);
+    g_font_base = p_glGenLists(256);
+    p_wglUseFontBitmapsA(hdc, 0, 255, g_font_base);
+
+    DWORD prev_t = GetTickCount();
+    float time_s = 0.0f;
+
+    while (g_running) {
+        MSG msg;
+        while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageA(&msg); }
+        DWORD now = GetTickCount();
+        float dt = (float)(now - prev_t) * 0.001f;
+        if (dt > 0.05f) dt = 0.05f;
+        if (dt < 0.001f) dt = 0.001f;
+        prev_t = now; time_s += dt; g_bg_scroll += 180.0f * dt;
+
+        for (int i = 0; i < MAX_ST; ++i) {
+            g_st[i].x -= g_st[i].spd * dt;
+            if (g_st[i].x < 0) { g_st[i].x = VW; g_st[i].y = (float)(rand() % 720); }
+        }
+        for (int i = 0; i < MAX_AS; ++i) {
+            g_as[i].x -= g_as[i].spd * dt; g_as[i].rot += 0.4f * dt;
+            if (g_as[i].x < -60) { g_as[i].x = VW + 60; g_as[i].y = 100.0f + (float)(rand() % 520); }
+        }
+        if (g_shake > 0.0f) { g_shake -= dt * 3.0f; if (g_shake < 0.0f) g_shake = 0.0f; }
+        if (g_flash > 0.0f) { g_flash -= dt * 3.2f; if (g_flash < 0.0f) g_flash = 0.0f; }
+        if (g_banner_t > 0.0f) g_banner_t -= dt;
+
+        int m_down = g_keys['M'];
+        if (m_down && !g_m_was) { g_track_idx = (g_track_idx + 1) % NUM_TRACKS; audio_play(g_track_idx); }
+        g_m_was = m_down;
+
+        if (g_state == ST_INTRO) {
+            int clk = g_mclk; g_mclk = 0;
+            int hov = (abs(g_mx - g_win_w / 2) < 130 && g_my > g_win_h / 2 + 20 && g_my < g_win_h / 2 + 86);
+            if ((clk && hov) || g_keys[VK_RETURN] || g_keys[VK_SPACE]) {
+                start_stage(0, 0); g_state = ST_PLAY; g_keys[VK_RETURN] = 0; g_keys[VK_SPACE] = 0;
+            }
+        } else if (g_state == ST_CLEAR) {
+            if (g_keys[VK_RETURN] || g_keys[VK_SPACE]) {
+                start_stage(g_stage + 1, 1); g_state = ST_PLAY; g_keys[VK_RETURN] = 0; g_keys[VK_SPACE] = 0;
+            }
+        } else if (g_state == ST_PLAY) {
+            float spd = 440.0f, dy_in = 0.0f;
+            if (g_keys['W'] || g_keys[VK_UP])    { g_py -= spd * dt; dy_in = -1.0f; }
+            if (g_keys['S'] || g_keys[VK_DOWN])  { g_py += spd * dt; dy_in =  1.0f; }
+            if (g_keys['A'] || g_keys[VK_LEFT])  g_px -= spd * dt;
+            if (g_keys['D'] || g_keys[VK_RIGHT]) g_px += spd * dt;
+            g_tilt += (dy_in - g_tilt) * 10.0f * dt;
+            if (g_px < 56) g_px = 56; if (g_px > VW - 160) g_px = VW - 160;
+            if (g_py < 70) g_py = 70; if (g_py > VH - 70) g_py = VH - 70;
+
+            int q_down = g_keys['Q'] || g_keys[VK_SHIFT];
+            if (q_down && !g_q_was) g_pod_front = !g_pod_front;
+            g_q_was = q_down;
+
+            if (g_fire_cd > 0.0f) g_fire_cd -= dt;
+            int sp = g_keys[VK_SPACE];
+            if (sp) {
+                g_charge += dt * 0.92f; if (g_charge > 1.0f) g_charge = 1.0f;
+                if (!g_sp_was && g_fire_cd <= 0.0f) {
+                    spawn_pb(g_px + 38, g_py, 1020.0f, 0.0f, 26, 6, 0);
+                    if (g_tri_lvl > 0) {
+                        spawn_pb(g_px + 30, g_py, 940.0f, -195.0f, 20, 6, 0);
+                        spawn_pb(g_px + 30, g_py, 940.0f,  195.0f, 20, 6, 0);
+                    }
+                    if (g_has_pod) spawn_pb(g_pod_front ? g_px + 72 : g_px - 50, g_py, 1020.0f, 0.0f, 20, 6, 0);
+                    g_fire_cd = 0.10f;
+                }
+            } else {
+                if (g_sp_was && g_charge > 0.45f) {
+                    spawn_pb(g_px + 40, g_py, 1200.0f, 0.0f, 150.0f * g_charge + 45.0f, 30.0f * g_charge + 10.0f, 1);
+                    g_shake = 0.6f;
+                }
+                g_charge = 0.0f;
+            }
+            g_sp_was = sp;
+
+            for (int i = 0; i < MAX_PB; ++i) {
+                if (g_pb[i].life > 0.0f) {
+                    g_pb[i].x += g_pb[i].vx * dt; g_pb[i].y += g_pb[i].vy * dt; g_pb[i].life -= dt;
+                    if (g_pb[i].x > VW + 180) g_pb[i].life = 0.0f;
+                }
+            }
+            int alive = 0;
+            for (int i = 0; i < MAX_EN; ++i) {
+                if (!g_en[i].active) continue;
+                alive++;
+                g_en[i].x += g_en[i].vx * dt;
+                g_en[i].y += sinf(time_s * 3.0f + g_en[i].ph) * (g_en[i].kind == 2 ? 120.0f : 85.0f) * dt;
+                g_en[i].fire_t -= dt;
+                if (g_en[i].fire_t <= 0.0f && g_en[i].x < VW - 40 && g_en[i].x > 80) {
+                    spawn_eb(g_en[i].x - 22, g_en[i].y, -(420.0f + g_stage * 50.0f), (g_py - g_en[i].y) * 0.42f);
+                    g_en[i].fire_t = g_en[i].kind == 1 ? 1.0f : 1.65f;
+                }
+                if (g_en[i].x < -60) g_en[i].active = 0;
+                for (int b = 0; b < MAX_PB; ++b) {
+                    if (g_pb[b].life <= 0.0f) continue;
+                    if (fabsf(g_pb[b].x - g_en[i].x) < 34 + g_pb[b].w * 0.4f && fabsf(g_pb[b].y - g_en[i].y) < 28 + g_pb[b].h * 0.4f) {
+                        g_en[i].hp -= g_pb[b].beam ? 130.0f : 24.0f;
+                        if (!g_pb[b].beam) g_pb[b].life = 0.0f;
+                        spawn_pt(g_en[i].x, g_en[i].y, 6, 1.0f, 0.8f, 0.25f, 180);
+                        if (g_en[i].hp <= 0.0f) {
+                            g_en[i].active = 0; g_score += g_en[i].kind == 1 ? 350 : (g_en[i].kind == 2 ? 220 : 120);
+                            g_shake = 0.38f;
+                            spawn_rg(g_en[i].x, g_en[i].y, 68.0f, g_stages[g_stage].acc_r, g_stages[g_stage].acc_g, g_stages[g_stage].acc_b);
+                            spawn_pt(g_en[i].x, g_en[i].y, 20, 1.0f, 0.45f, 0.85f, 290);
+                            if ((rand() % 4) == 0) spawn_pk(g_en[i].x, g_en[i].y, rand() % 3);
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!g_boss_active && alive == 0) {
+                if (g_wave < 3) { g_wave++; spawn_wave(g_wave); }
+                else { g_boss_active = 1; g_boss_x = VW + 170; g_boss_y = 360; g_boss_t = 0; g_boss_ft = 1.0f; }
+            }
+            if (g_boss_active) {
+                g_boss_t += dt;
+                if (g_boss_x > 1020.0f) g_boss_x -= 110.0f * dt;
+                g_boss_y = 360.0f + sinf(g_boss_t * (1.2f + g_stage * 0.35f)) * 195.0f;
+                g_boss_ft -= dt;
+                if (g_boss_ft <= 0.0f) {
+                    int spread = 2 + g_stage;
+                    for (int k = -spread; k <= spread; ++k) spawn_eb(g_boss_x - 95, g_boss_y, -(430.0f + g_stage * 45.0f), (float)k * 85.0f);
+                    g_boss_ft = 1.15f - g_stage * 0.12f;
+                }
+                for (int b = 0; b < MAX_PB; ++b) {
+                    if (g_pb[b].life <= 0.0f) continue;
+                    if (fabsf(g_pb[b].x - g_boss_x) < 115 && fabsf(g_pb[b].y - g_boss_y) < 120) {
+                        g_boss_hp -= g_pb[b].beam ? 95.0f : 18.0f;
+                        if (!g_pb[b].beam) g_pb[b].life = 0.0f;
+                        spawn_pt(g_pb[b].x, g_pb[b].y, 6, 1.0f, 0.9f, 0.3f, 220);
+                        if (g_boss_hp <= 0.0f) {
+                            g_boss_active = 0; g_score += 2500 + g_stage * 1000; g_shake = 1.8f; g_flash = 1.0f;
+                            spawn_rg(g_boss_x, g_boss_y, 260.0f, 1.0f, 0.85f, 0.3f);
+                            spawn_pt(g_boss_x, g_boss_y, 85, 1.0f, 0.45f, 0.85f, 460);
+                            if (g_stage < 2) g_state = ST_CLEAR;
+                            else { sv_save(g_score, (uint32_t)g_wave, 3); g_state = ST_WIN; }
+                        }
+                    }
+                }
+            }
+            for (int i = 0; i < MAX_EB; ++i) {
+                if (g_eb[i].life <= 0.0f) continue;
+                g_eb[i].x += g_eb[i].vx * dt; g_eb[i].y += g_eb[i].vy * dt; g_eb[i].life -= dt;
+                if (g_eb[i].x < -20) { g_eb[i].life = 0; continue; }
+                if (g_has_pod) {
+                    float podx = g_pod_front ? (g_px + 62.0f) : (g_px - 62.0f);
+                    if (fabsf(g_eb[i].x - podx) < 22 && fabsf(g_eb[i].y - g_py) < 22) {
+                        g_eb[i].life = 0; spawn_pt(podx, g_py, 6, 1.0f, 0.88f, 0.25f, 160); continue;
+                    }
+                }
+                if (fabsf(g_eb[i].x - g_px) < 24 && fabsf(g_eb[i].y - g_py) < 16) {
+                    g_eb[i].life = 0; g_shield -= 18.0f; g_shake = 0.8f; g_flash = 0.7f;
+                    spawn_rg(g_px, g_py, 55.0f, 1.0f, 0.3f, 0.2f);
+                    spawn_pt(g_px, g_py, 16, 1.0f, 0.25f, 0.2f, 240);
+                    if (g_shield <= 0.0f) { g_shield = 0; sv_save(g_score, (uint32_t)g_wave, (uint32_t)(g_stage + 1)); g_state = ST_OVER; }
+                }
+            }
+            for (int i = 0; i < MAX_PK; ++i) {
+                if (!g_pk[i].active) continue;
+                g_pk[i].x += g_pk[i].vx * dt;
+                if (g_pk[i].x < -30) g_pk[i].active = 0;
+                if (fabsf(g_pk[i].x - g_px) < 38 && fabsf(g_pk[i].y - g_py) < 34) {
+                    if (g_pk[i].kind == 0) g_has_pod = 1;
+                    else if (g_pk[i].kind == 1) g_tri_lvl = 1;
+                    else { g_shield += 38.0f; if (g_shield > 100.0f) g_shield = 100.0f; }
+                    g_score += 250; g_pk[i].active = 0;
+                    spawn_rg(g_px, g_py, 48.0f, 0.0f, 1.0f, 0.9f);
+                }
+            }
+            for (int i = 0; i < MAX_RG; ++i) {
+                if (g_rg[i].life > 0.0f) { g_rg[i].r += (g_rg[i].max_r - g_rg[i].r) * 9.0f * dt; g_rg[i].life -= dt; }
+            }
+            for (int i = 0; i < MAX_PT; ++i) {
+                if (g_pt[i].life > 0.0f) { g_pt[i].x += g_pt[i].vx * dt; g_pt[i].y += g_pt[i].vy * dt; g_pt[i].life -= dt; }
+            }
+        } else {
+            if (g_keys['R'] || g_keys[VK_RETURN]) { start_stage(0, 0); g_state = ST_PLAY; g_keys['R'] = 0; g_keys[VK_RETURN] = 0; }
+        }
+
+        render_frame(time_s);
+        SwapBuffers(hdc);
+        Sleep(8);
+    }
+
+    if (g_play_sound) g_play_sound(NULL, NULL, 0);
+    p_glDeleteLists(g_font_base, 256); DeleteObject(font);
+    p_wglMakeCurrent(NULL, NULL); p_wglDeleteContext(hrc);
+    ReleaseDC(hwnd, hdc); DestroyWindow(hwnd);
+    return 0;
+}
+}
+
+pub fn main() -> i32 {
+    return sv_run();
+}

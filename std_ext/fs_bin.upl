@@ -1,0 +1,77 @@
+// ============================================================================
+// LAB PRIVADO — UPL+ BINARY IMAGE I/O: .PPM (P6) + RADIANCE .HDR (RGBE!)
+// ============================================================================
+// Cero dependencias externas. Permite guardar renders de alto rango dinamico
+// (.hdr RGBE) sin recortar luces de area ni causticas brillantes!
+// ============================================================================
+
+module fs_bin;
+
+embed {
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <math.h>
+
+static void __upl_f2rgbe(float r, float g, float b, unsigned char rgbe[4]) {
+    float v = r;
+    if (g > v) v = g;
+    if (b > v) v = b;
+    if (v < 1e-32f) {
+        rgbe[0] = rgbe[1] = rgbe[2] = rgbe[3] = 0;
+        return;
+    }
+    int e = 0;
+    float s = frexpf(v, &e) * 256.0f / v;
+    int ri = (int)(r * s); if (ri < 0) ri = 0; if (ri > 255) ri = 255;
+    int gi = (int)(g * s); if (gi < 0) gi = 0; if (gi > 255) gi = 255;
+    int bi = (int)(b * s); if (bi < 0) bi = 0; if (bi > 255) bi = 255;
+    rgbe[0] = (unsigned char)ri;
+    rgbe[1] = (unsigned char)gi;
+    rgbe[2] = (unsigned char)bi;
+    rgbe[3] = (unsigned char)(e + 128);
+}
+
+static int __upl_save_hdr_f32(const char *path, int w, int h, const float *r, const float *g, const float *b) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return 0;
+    fprintf(f, "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y %d +X %d\n", h, w);
+    int n = w * h;
+    unsigned char rgbe[4];
+    for (int i = 0; i < n; ++i) {
+        __upl_f2rgbe(r[i], g[i], b[i], rgbe);
+        fwrite(rgbe, 1, 4, f);
+    }
+    fclose(f);
+    return 1;
+}
+
+static int __upl_clamp_u8_fs(float x) {
+    if (x < 0.0f) x = 0.0f;
+    if (x > 1.0f) x = 1.0f;
+    return (int)(x * 255.0f + 0.5f);
+}
+
+static float __upl_aces_fs(float x) {
+    if (x <= 0.0f) return 0.0f;
+    float v = (x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f);
+    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+static int __upl_save_ppm_f32(const char *path, int w, int h, const float *r, const float *g, const float *b) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return 0;
+    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    int n = w * h;
+    unsigned char px[3];
+    for (int i = 0; i < n; ++i) {
+        px[0] = (unsigned char)__upl_clamp_u8_fs(sqrtf(__upl_aces_fs(r[i] * 0.92f)));
+        px[1] = (unsigned char)__upl_clamp_u8_fs(sqrtf(__upl_aces_fs(g[i] * 0.92f)));
+        px[2] = (unsigned char)__upl_clamp_u8_fs(sqrtf(__upl_aces_fs(b[i] * 0.92f)));
+        fwrite(px, 1, 3, f);
+    }
+    fclose(f);
+    return 1;
+}
+}
+

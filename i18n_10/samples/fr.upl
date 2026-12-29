@@ -1,0 +1,3 @@
+module m;
+importer "helper.upl";
+public fonction main() -> i32 { soit ok: bool = vrai; si ok == vrai { retourner add22(20); } retourner 0; }

@@ -1,0 +1,43 @@
+==============================================================================
+LICENSE-MUSIC.txt — Electronic Sensations Original Soundtrack (OST)
+==============================================================================
+
+Author / Rights Holder: Noxferion (Jose Manuel Moreno)
+Album: Electronic Sensations
+Status: Registered original musical work (All Rights Reserved).
+
+[ENGLISH]
+The audio tracks included in the optional assets/ folder of this release
+are original registered works by Noxferion (Jose Manuel Moreno).
+
+PERMITTED:
+  - Playing these tracks as part of running the official UPL+ games
+    (Electronic Sensations 3D and Starlight Vanguard v2.0).
+
+NOT PERMITTED:
+  - Separate redistribution, re-uploading, sampling, remixing, or commercial
+    use of the audio files outside these games without written permission
+    from the author.
+
+The game source code and UPL+ compiler files remain governed by the main
+repository license.
+
+------------------------------------------------------------------------------
+
+[ESPANOL]
+Las pistas de audio incluidas en la carpeta opcional assets/ de esta release
+son obras musicales originales registradas por Noxferion (Jose Manuel Moreno).
+
+PERMITIDO:
+  - Reproducir estas pistas como parte de la ejecucion de los juegos oficiales
+    de UPL+ (Electronic Sensations 3D y Starlight Vanguard v2.0).
+
+NO PERMITIDO:
+  - La redistribucion por separado, resubida, sampleo, remezcla o uso
+    comercial de los archivos de audio fuera de estos juegos sin permiso
+    escrito del autor.
+
+El codigo fuente de los juegos y el compilador UPL+ se rigen por la licencia
+principal del repositorio.
+==============================================================================
+

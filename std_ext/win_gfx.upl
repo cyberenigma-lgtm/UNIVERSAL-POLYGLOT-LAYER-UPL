@@ -1,0 +1,169 @@
+// ============================================================================
+// LAB PRIVADO — UPL+ WIN32 DOUBLE-BUFFERED FRAMEBUFFER (std_ext/win_gfx.upl)
+// ============================================================================
+// Encapsula UNA sola vez toda la fontaneria de Windows GDI:
+//   - Ventana nativa + doble buffer sin parpadeo (BitBlt / StretchDIBits)
+//   - Framebuffer BGRA 32-bit accesible desde UPL+
+//   - Polling de eventos: cierre, teclas (ESC/R/D/S/A/flechas/espacio), rueda
+//   - Texto limpio con sombra + barra de progreso opcional + titulo dinamico
+//
+// Resultado: las apps graficas en UPL+ ya NO necesitan escribir `embed { ... }`!
+// ============================================================================
+
+module win_gfx;
+
+embed {
+#include <windows.h>
+#include <stdint.h>
+#include <stdlib.h>
+
+static HWND __wg_hwnd = NULL;
+static HDC __wg_win_dc = NULL;
+static HDC __wg_mem_dc = NULL;
+static HBITMAP __wg_mem_bmp = NULL;
+static int __wg_last_w = 0, __wg_last_h = 0;
+static int __wg_fb_w = 0, __wg_fb_h = 0;
+static uint32_t *__wg_fb = NULL;
+static BITMAPINFO __wg_bmi;
+static int __wg_running = 0;
+static int __wg_wheel = 0;
+static int __wg_keys[256];
+static HFONT __wg_font_big = NULL, __wg_font_med = NULL, __wg_font_sm = NULL;
+
+static LRESULT CALLBACK __wg_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_DESTROY) { __wg_running = 0; PostQuitMessage(0); return 0; }
+    if (msg == WM_KEYDOWN) {
+        if (wp < 256) __wg_keys[wp] = 1;
+        if (wp == VK_ESCAPE) { __wg_running = 0; PostQuitMessage(0); return 0; }
+    }
+    if (msg == WM_KEYUP) {
+        if (wp < 256) __wg_keys[wp] = 0;
+    }
+    if (msg == WM_MOUSEWHEEL) {
+        __wg_wheel += GET_WHEEL_DELTA_WPARAM(wp);
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+
+static int __wg_open(const char *title, int win_w, int win_h, int fb_w, int fb_h) {
+    __wg_fb_w = fb_w; __wg_fb_h = fb_h;
+    __wg_fb = (uint32_t*)calloc((size_t)fb_w * (size_t)fb_h, sizeof(uint32_t));
+    if (!__wg_fb) return 0;
+    memset(__wg_keys, 0, sizeof(__wg_keys));
+    __wg_wheel = 0;
+
+    WNDCLASSA wc = {0};
+    wc.lpfnWndProc = __wg_wndproc;
+    wc.hInstance = GetModuleHandleA(NULL);
+    wc.lpszClassName = "UPLWinGfxClass";
+    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    RegisterClassA(&wc);
+
+    RECT rc = {0, 0, win_w, win_h};
+    AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
+    __wg_hwnd = CreateWindowExA(0, wc.lpszClassName, title,
+        WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT,
+        rc.right - rc.left, rc.bottom - rc.top, NULL, NULL, wc.hInstance, NULL);
+    if (!__wg_hwnd) { free(__wg_fb); __wg_fb = NULL; return 0; }
+
+    memset(&__wg_bmi, 0, sizeof(__wg_bmi));
+    __wg_bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    __wg_bmi.bmiHeader.biWidth = fb_w;
+    __wg_bmi.bmiHeader.biHeight = -fb_h;
+    __wg_bmi.bmiHeader.biPlanes = 1;
+    __wg_bmi.bmiHeader.biBitCount = 32;
+    __wg_bmi.bmiHeader.biCompression = BI_RGB;
+
+    __wg_win_dc = GetDC(__wg_hwnd);
+    __wg_mem_dc = CreateCompatibleDC(__wg_win_dc);
+    __wg_font_big = CreateFontA(44, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+    __wg_font_med = CreateFontA(22, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+    __wg_font_sm  = CreateFontA(16, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Consolas");
+    __wg_running = 1;
+    return 1;
+}
+
+static int __wg_poll(void) {
+    MSG msg;
+    while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) {
+        TranslateMessage(&msg);
+        DispatchMessageA(&msg);
+    }
+    return __wg_running;
+}
+
+static int __wg_key_down(int vk) {
+    if (vk < 0 || vk >= 256) return 0;
+    return __wg_keys[vk];
+}
+
+static int __wg_take_wheel(void) {
+    int w = __wg_wheel;
+    __wg_wheel = 0;
+    return w;
+}
+
+static void __wg_set_pixel(int x, int y, uint32_t r, uint32_t g, uint32_t b) {
+    if (x < 0 || y < 0 || x >= __wg_fb_w || y >= __wg_fb_h) return;
+    if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
+    __wg_fb[y * __wg_fb_w + x] = (r << 16) | (g << 8) | b;
+}
+
+static void __wg_set_title(const char *t) {
+    if (__wg_hwnd) SetWindowTextA(__wg_hwnd, t);
+}
+
+static void __wg_begin_present(void) {
+    if (!__wg_hwnd) return;
+    RECT cr; GetClientRect(__wg_hwnd, &cr);
+    int cw = cr.right > 0 ? cr.right : __wg_fb_w;
+    int ch = cr.bottom > 0 ? cr.bottom : __wg_fb_h;
+    if (cw != __wg_last_w || ch != __wg_last_h) {
+        if (__wg_mem_bmp) DeleteObject(__wg_mem_bmp);
+        __wg_mem_bmp = CreateCompatibleBitmap(__wg_win_dc, cw, ch);
+        SelectObject(__wg_mem_dc, __wg_mem_bmp);
+        __wg_last_w = cw; __wg_last_h = ch;
+    }
+    StretchDIBits(__wg_mem_dc, 0, 0, cw, ch, 0, 0, __wg_fb_w, __wg_fb_h, __wg_fb, &__wg_bmi, DIB_RGB_COLORS, SRCCOPY);
+}
+
+static void __wg_draw_text(const char *txt, int x, int y, int size_tier, uint32_t rgb) {
+    if (!__wg_mem_dc || !txt) return;
+    HFONT f = size_tier == 2 ? __wg_font_big : (size_tier == 1 ? __wg_font_med : __wg_font_sm);
+    SelectObject(__wg_mem_dc, f);
+    SetBkMode(__wg_mem_dc, TRANSPARENT);
+    RECT rs = { x + 2, y + 2, __wg_last_w - 20, y + 60 };
+    RECT r  = { x, y, __wg_last_w - 20, y + 60 };
+    SetTextColor(__wg_mem_dc, RGB(0, 0, 0));
+    DrawTextA(__wg_mem_dc, txt, -1, &rs, DT_LEFT | DT_SINGLELINE);
+    SetTextColor(__wg_mem_dc, RGB((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255));
+    DrawTextA(__wg_mem_dc, txt, -1, &r, DT_LEFT | DT_SINGLELINE);
+}
+
+static void __wg_end_present(void) {
+    if (!__wg_win_dc || !__wg_mem_dc) return;
+    BitBlt(__wg_win_dc, 0, 0, __wg_last_w, __wg_last_h, __wg_mem_dc, 0, 0, SRCCOPY);
+}
+
+static void __wg_close(void) {
+    if (__wg_font_big) DeleteObject(__wg_font_big);
+    if (__wg_font_med) DeleteObject(__wg_font_med);
+    if (__wg_font_sm)  DeleteObject(__wg_font_sm);
+    if (__wg_mem_bmp)  DeleteObject(__wg_mem_bmp);
+    if (__wg_mem_dc)   DeleteDC(__wg_mem_dc);
+    if (__wg_win_dc && __wg_hwnd) ReleaseDC(__wg_hwnd, __wg_win_dc);
+    free(__wg_fb); __wg_fb = NULL;
+    __wg_hwnd = NULL; __wg_running = 0;
+}
+}
+
+pub fn gfx_open(title: *u8, win_w: i32, win_h: i32, buf_w: i32, buf_h: i32) -> i32 { return __wg_open(title, win_w, win_h, buf_w, buf_h); }
+pub fn gfx_draw_text(txt: *u8, x: i32, y: i32, size_id: i32, rgb: u32) -> void { __wg_draw_text(txt, x, y, size_id, rgb); }
+pub fn gfx_poll() -> i32 { return __wg_poll(); }
+pub fn gfx_key_down(vk: i32) -> i32 { return __wg_key_down(vk); }
+pub fn gfx_take_wheel() -> i32 { return __wg_take_wheel(); }
+pub fn gfx_set_pixel(x: i32, y: i32, r: u32, g: u32, b: u32) -> void { __wg_set_pixel(x, y, r, g, b); }
+pub fn gfx_begin_present() -> void { __wg_begin_present(); }
+pub fn gfx_end_present() -> void { __wg_end_present(); }
+pub fn gfx_close() -> void { __wg_close(); }
+
